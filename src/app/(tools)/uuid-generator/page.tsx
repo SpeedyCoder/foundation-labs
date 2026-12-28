@@ -3,28 +3,25 @@
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
 import { ArrowsCounterClockwise, Copy } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { v4 as uuid } from "uuid";
 
 export default function UUIDPage() {
-  const [count, setCount] = useState(1);
-  const [uuids, setUuids] = useState<string[]>([uuid()]);
+  const [uuids, setUuids] = useState<string[]>(() => [uuid()]);
+  const count = uuids.length;
 
-  useEffect(() => {
-    if (count === uuids.length) {
-      return;
-    }
-    const missingIds = new Array<string>(Math.max(0, count - uuids.length))
-      .fill("")
-      .map(() => uuid());
-
-    setUuids(uuids.slice(0, count).concat(...missingIds));
-  }, [count, uuids]);
+  const setCount = (newCount: number) => {
+    const missingIds = Array.from(
+      { length: Math.max(0, newCount - count) },
+      () => uuid(),
+    );
+    setUuids([...uuids.slice(0, newCount), ...missingIds]);
+  };
 
   return (
     <div className="flex flex-col items-center">
       <div className="flex flex-col items-center gap-6 pt-6">
-        <h1 className="text-3xl font-bold text-moonstone-300">
+        <h1 className="text-moonstone-300 text-3xl font-bold">
           UUID Generator
         </h1>
         <div className="flex w-full flex-row items-center justify-between gap-4">
@@ -62,7 +59,7 @@ export default function UUIDPage() {
           />
 
           <Button
-            className="absolute right-1 top-1 opacity-0 group-hover:opacity-100"
+            className="absolute top-1 right-1 opacity-0 group-hover:opacity-100"
             intent="neutral"
             size="sm"
             onClick={() => {
