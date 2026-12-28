@@ -50,7 +50,9 @@ export function toRanges(element: HTMLElement, spans: TextSpan[]): Range[] {
 
 /** Highlights ranges with the `::highlight(name)` style, where supported. */
 export function setHighlight(name: string, ranges: Range[]) {
-  if (typeof Highlight === "undefined") return;
+  // Not only a check for undefined, because without support for highlights an
+  // element with the id "Highlight" would take the place of the class.
+  if (typeof Highlight !== "function") return;
   if (ranges.length > 0) CSS.highlights.set(name, new Highlight(...ranges));
   else CSS.highlights.delete(name);
 }

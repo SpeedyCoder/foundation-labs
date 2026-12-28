@@ -7,6 +7,7 @@ import {
   type Comment,
   formatComments,
   locate,
+  LINE_MARKER,
   locateComments,
   MarkdownError,
   renderMarkdown,
@@ -56,6 +57,14 @@ void test("makes a block of each line of code that is not blank", () => {
     [3, 3, "a"],
     [4, 4, "b"],
   ]);
+});
+
+void test("does not put markers inside links", () => {
+  const { tree, text } = renderMarkdown(
+    '<a href="https://a.dev">\n<p>One</p>\n</a>\n\n[Two](https://a.dev)',
+  );
+  assert.match(text, /One\s+Two/);
+  assert.equal(JSON.stringify(tree).split(LINE_MARKER).length - 1, 1);
 });
 
 void test("removes unsafe HTML", () => {

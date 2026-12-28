@@ -111,6 +111,7 @@ export function renderMarkdown(markdown: string): MarkdownDocument {
   const blocks: Block[] = [];
   let text = "";
   let depth = 0;
+  let isInLink = false;
 
   /** Walks the children of `element` as one block. */
   const visitBlock = (
@@ -118,7 +119,8 @@ export function renderMarkdown(markdown: string): MarkdownDocument {
     startLine: number | undefined,
     endLine: number | undefined,
   ) => {
-    if (startLine === undefined || endLine === undefined) {
+    // A link cannot contain the button that a marker becomes.
+    if (startLine === undefined || endLine === undefined || isInLink) {
       visitChildren(element);
       return;
     }
@@ -228,6 +230,10 @@ export function renderMarkdown(markdown: string): MarkdownDocument {
         visitCodeBlock(node, code);
       } else if (node.tagName === "li") {
         visitListItem(node);
+      } else if (node.tagName === "a") {
+        isInLink = true;
+        visitChildren(node);
+        isInLink = false;
       } else if (TEXT_BLOCKS.has(node.tagName)) {
         const { position } = node;
         visitBlock(node, position?.start.line, position?.end.line);

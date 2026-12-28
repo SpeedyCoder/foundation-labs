@@ -31,11 +31,13 @@ export function loadDraft(): Draft {
 export function saveDraft(draft: Draft): boolean {
   try {
     const value = JSON.stringify(draft);
+    const previousValue = sessionStorage.getItem(STORAGE_KEY);
     sessionStorage.setItem(STORAGE_KEY, value);
-    if (draft.source === "" && draft.comments.length === 0) {
-      localStorage.removeItem(STORAGE_KEY);
-    } else {
+    if (draft.source !== "" || draft.comments.length > 0) {
       localStorage.setItem(STORAGE_KEY, value);
+    } else if (localStorage.getItem(STORAGE_KEY) === previousValue) {
+      // Otherwise it is the draft of another tab.
+      localStorage.removeItem(STORAGE_KEY);
     }
     return true;
   } catch (error) {

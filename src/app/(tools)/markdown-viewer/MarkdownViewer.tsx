@@ -122,10 +122,11 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
   }, [source]);
 
   useEffect(() => {
-    if (!onChange) return;
+    // Saving what was just loaded could replace the draft of another tab.
+    if (!onChange || draft === initialDraft) return;
     const timeout = setTimeout(() => setIsSaved(onChange(draft)));
     return () => clearTimeout(timeout);
-  }, [draft, onChange]);
+  }, [draft, initialDraft, onChange]);
 
   const toggleFullPage = useCallback(() => {
     // Keep the line at the top of the screen where it is.
@@ -253,6 +254,7 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
       return;
     }
     setDraft(newDraft);
+    setShownImages(new Set());
     cancelComment();
     setSelected(undefined);
     setIsEditing(newDraft.source === "");
@@ -267,14 +269,17 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
     showDocument({ source, fileName: file.name, comments: [] });
   };
 
-  const showComment = ({ location }: LocatedComment) => {
+  const showComment = ({ anchor }: LocatedComment) => {
     setIsEditing(false);
     // Waits for the article, in case the editor was open.
-    requestAnimationFrame(() =>
-      articleRef.current
-        ?.querySelector(`[data-line="${location?.startLine}"]`)
-        ?.scrollIntoView({ block: "center", behavior: "smooth" }),
-    );
+    requestAnimationFrame(() => {
+      const article = articleRef.current;
+      if (!article) return;
+      const place = placeOf(anchor, document, article);
+      const element =
+        place instanceof Range ? place.startContainer.parentElement : place;
+      element?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
   };
 
   return (
@@ -331,7 +336,7 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
         <Button
           intent="neutral"
           disabled={source === "" && comments.length === 0}
-          onClick={() => showDocument(EMPTY_DRAFT)}
+          onClick={() => showDocument({ ...EMPTY_DRAFT })}
         >
           Clear
         </Button>
@@ -519,22 +524,29 @@ function remoteImages(node: Root | RootContent): string[] {
   return "children" in node ? node.children.flatMap(remoteImages) : [];
 }
 
-/** Below the first block or the text that `anchor` is about. */
+/** The text or, without any text, the element that `anchor` is about. */
+function placeOf(
+  anchor: Anchor,
+  document: MarkdownDocument,
+  article: HTMLElement,
+): Range | Element {
+  const location = locate(document, anchor);
+  const [range] =
+    location && location.end > location.start
+      ? toRanges(article, [location])
+      : [];
+  const marker = article.querySelector(`[data-line="${location?.startLine}"]`);
+  return range ?? marker?.parentElement ?? article;
+}
+
 function positionOf(
   anchor: Anchor,
   document: MarkdownDocument,
   article: HTMLElement,
   container: HTMLElement,
 ) {
-  const location = locate(document, anchor);
-  // A block with only an image has no text to go by.
-  const [range] =
-    location && location.end > location.start
-      ? toRanges(article, [location])
-      : [];
-  const marker = article.querySelector(`[data-line="${location?.startLine}"]`);
-  const element = range ?? marker?.parentElement ?? article;
-  return positionBelow(element.getBoundingClientRect(), container);
+  const place = placeOf(anchor, document, article);
+  return positionBelow(place.getBoundingClientRect(), container);
 }
 
 /** Below `rect` and within the container, as far as the form fits. */

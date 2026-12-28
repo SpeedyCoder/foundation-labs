@@ -250,7 +250,8 @@
   }
 
   /* Keeps the target of a link clear of the toolbar in the full page view. */
-  & [id] {
+  &,
+  & :is([id], a[name]) {
     scroll-margin-top: --spacing(20);
   }
 

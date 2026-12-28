@@ -131,13 +131,17 @@ export function MarkdownArticle({
       if (!link || !ref.current?.contains(link)) return;
       event.stopImmediatePropagation();
       const href = link.getAttribute("href")!;
-      if (href.startsWith("#")) {
-        // Following it would put a part of the document in the page address.
-        event.preventDefault();
-        window.document
-          .getElementById(decodeUrl(href.slice(1), { plusAsSpace: false }).text)
-          ?.scrollIntoView();
-      }
+      if (event.type !== "click" || !href.startsWith("#")) return;
+      // Following it would put a part of the document in the page address.
+      event.preventDefault();
+      const name = decodeUrl(href.slice(1), { plusAsSpace: false }).text;
+      const targets = ref.current.querySelectorAll("[id], a[name]");
+      const target = [...targets].find(
+        (element) =>
+          element.id === name || element.getAttribute("name") === name,
+      );
+      if (target) target.scrollIntoView();
+      else if (name === "" || name === "top") ref.current.scrollIntoView();
     };
     const types = ["click", "auxclick"] as const;
     types.forEach((type) =>
