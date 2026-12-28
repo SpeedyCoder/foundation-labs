@@ -1,3 +1,84 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss" source("..");
+
+/* Tailwind 4 only applies `hover:` on devices that support hovering. Keep it on
+   for touch too, otherwise the hover-revealed copy button is unreachable. */
+@custom-variant hover (&:hover);
+
+@theme {
+  --color-moonstone: #58a4b0;
+  --color-moonstone-100: #112224;
+  --color-moonstone-200: #224348;
+  --color-moonstone-300: #33656c;
+  --color-moonstone-400: #448690;
+  --color-moonstone-500: #58a4b0;
+  --color-moonstone-600: #7ab7c0;
+  --color-moonstone-700: #9bc9d0;
+  --color-moonstone-800: #bcdbe0;
+  --color-moonstone-900: #deedef;
+
+  --color-blue: #1c448e;
+  --color-blue-100: #060d1c;
+  --color-blue-200: #0b1b38;
+  --color-blue-300: #112854;
+  --color-blue-400: #163670;
+  --color-blue-500: #1c448e;
+  --color-blue-600: #275fc6;
+  --color-blue-700: #5484dd;
+  --color-blue-800: #8dade8;
+  --color-blue-900: #c6d6f4;
+
+  --color-orange: #f58f29;
+  --color-orange-100: #371d03;
+  --color-orange-200: #6d3905;
+  --color-orange-300: #a45608;
+  --color-orange-400: #da720a;
+  --color-orange-500: #f58f29;
+  --color-orange-600: #f7a554;
+  --color-orange-700: #f9bc7e;
+  --color-orange-800: #fbd2a9;
+  --color-orange-900: #fde9d4;
+
+  --color-yellow: #fdf23f;
+  --color-yellow-100: #3f3c01;
+  --color-yellow-200: #7d7701;
+  --color-yellow-300: #bcb302;
+  --color-yellow-400: #faee03;
+  --color-yellow-500: #fdf23f;
+  --color-yellow-600: #fdf666;
+  --color-yellow-700: #fef88c;
+  --color-yellow-800: #fefab2;
+  --color-yellow-900: #fffdd9;
+
+  --color-white: #fefefd;
+  --color-white-100: #434322;
+  --color-white-200: #868644;
+  --color-white-300: #baba75;
+  --color-white-400: #dbdbb8;
+  --color-white-500: #fefefd;
+  --color-white-600: #fefefc;
+  --color-white-700: #fefefd;
+  --color-white-800: #fefefe;
+  --color-white-900: #fffffe;
+}
+
+@theme inline {
+  --font-sans:
+    var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+
+/* Tailwind 3 defaults that Tailwind 4 changed. */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
