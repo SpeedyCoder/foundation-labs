@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Brand } from "@/components/Brand";
 import { Footer } from "@/components/Footer";
 import { GoogleAnalytics } from "@/components/GoogleAnalytics";
+import { SITE_NAME, SITE_URL } from "@/lib/tools";
 
 // Loaded from here rather than each package's own entry point, because the
 // vinext dev server does not resolve font files referenced from inside
@@ -31,8 +32,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Foundation Labs",
-  description: "Online developer tooling",
+  metadataBase: new URL(SITE_URL),
+  title: SITE_NAME,
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "32x32" },
@@ -48,7 +49,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${gabarito.variable} ${geistMono.variable}`}>
       <body className="flex min-h-svh flex-col">
-        <header className="page-width py-5">
+        <header className="full-page:hidden page-width py-5">
           <Link href="/" className="inline-flex rounded-sm">
             <Brand />
           </Link>

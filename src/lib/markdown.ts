@@ -1,0 +1,291 @@
+import type { Element, ElementContent, Root, RootContent } from "hast";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
+import rehypeSlug from "rehype-slug";
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import remarkRehype from "remark-rehype";
+import { unified } from "unified";
+
+/** The element that `renderMarkdown` puts at the start of every block. */
+export const LINE_MARKER = "line-marker";
+
+/**
+ * A part of the document that takes one line comment: a heading, a paragraph,
+ * a list item, a table row or a line of code.
+ */
+export type Block = {
+  startLine: number;
+  endLine: number;
+  /** The Markdown source of those lines. */
+  source: string;
+  /** Where the block starts and ends in `MarkdownDocument.text`. */
+  start: number;
+  end: number;
+};
+
+export type MarkdownDocument = {
+  tree: Root;
+  blocks: Block[];
+  /** The rendered text. Equal to `textContent` of the rendered element. */
+  text: string;
+};
+
+const processor = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkRehype, { allowDangerousHtml: true })
+  .use(rehypeRaw)
+  // Prefixing ids, the default, would break links to them within the document.
+  .use(rehypeSanitize, { ...defaultSchema, clobberPrefix: "" })
+  .use(rehypeSlug);
+
+const TEXT_BLOCKS = new Set([
+  ..."h1 h2 h3 h4 h5 h6 p tr summary dt dd".split(" "),
+]);
+const TABLE_PARTS = new Set(["table", "thead", "tbody", "tfoot", "tr"]);
+/** What can follow the text of a list item without being part of it. */
+const LIST_ITEM_BLOCKS = new Set(
+  "blockquote details div dl h1 h2 h3 h4 h5 h6 hr ol p pre section table ul".split(
+    " ",
+  ),
+);
+
+export function renderMarkdown(markdown: string): MarkdownDocument {
+  const source = markdown.replace(/\r\n?/g, "\n");
+  const sourceLines = source.split("\n");
+  const tree = processor.runSync(processor.parse(source));
+  const blocks: Block[] = [];
+  let text = "";
+
+  /** Walks the children of `element` as one block. */
+  const visitBlock = (
+    element: Element,
+    startLine: number | undefined,
+    endLine: number | undefined,
+  ) => {
+    if (startLine === undefined || endLine === undefined) {
+      visitChildren(element);
+      return;
+    }
+    const start = text.length;
+    visitChildren(element);
+    blocks.push({
+      startLine,
+      endLine,
+      source: sourceLines.slice(startLine - 1, endLine).join("\n"),
+      start,
+      end: text.length,
+    });
+    // A row can only contain cells, so its marker goes into the first one.
+    const firstChild = element.children[0];
+    const parent =
+      element.tagName === "tr" && firstChild?.type === "element"
+        ? firstChild
+        : element;
+    parent.children.unshift({
+      type: "element",
+      tagName: LINE_MARKER,
+      properties: { startLine },
+      children: [],
+    });
+  };
+
+  const visitCodeBlock = (pre: Element, code: Element) => {
+    const position = pre.position ?? code.position;
+    const content = code.children[0];
+    if (!position || content?.type !== "text" || code.children.length > 1) {
+      visitChildren(pre);
+      return;
+    }
+    const isFenced = /`{3}|~{3}/.test(
+      sourceLines[position.start.line - 1] ?? "",
+    );
+    const firstLine = position.start.line + (isFenced ? 1 : 0);
+    const lines = content.value.replace(/\n$/, "").split("\n");
+    code.children = [];
+    lines.forEach((value, index) => {
+      if (index > 0) {
+        code.children.push({ type: "text", value: "\n" });
+        text += "\n";
+      }
+      if (value.trim() === "") {
+        code.children.push({ type: "text", value });
+        text += value;
+        return;
+      }
+      const line = createElement("span", [{ type: "text", value }]);
+      code.children.push(line);
+      visitBlock(line, firstLine + index, firstLine + index);
+    });
+  };
+
+  const visitListItem = (item: Element) => {
+    // The text of a tight list item is not in an element of its own.
+    const firstBlock = item.children.findIndex(
+      (child) =>
+        child.type === "element" && LIST_ITEM_BLOCKS.has(child.tagName),
+    );
+    const inline = item.children.slice(
+      0,
+      firstBlock === -1 ? undefined : firstBlock,
+    );
+    if (inline.every((child) => child.type === "text" && !child.value.trim())) {
+      visitChildren(item);
+      return;
+    }
+    const lines = inline.flatMap(({ position }) =>
+      position ? [position.start.line, position.end.line] : [],
+    );
+    // Raw HTML and trailing line breaks would otherwise count as extra lines.
+    const last = inline.at(-1);
+    if (last?.type === "text") last.value = last.value.replace(/\n+$/, "");
+    const content = createElement("div", inline);
+    item.children.splice(0, inline.length, content);
+    const startLine = item.position?.start.line ?? lines[0];
+    visitBlock(
+      content,
+      startLine,
+      lines.length ? Math.max(...lines) : startLine,
+    );
+    for (const child of item.children.slice(1)) visit(child);
+  };
+
+  const visitChildren = (parent: Root | Element) => {
+    if (parent.type === "element" && TABLE_PARTS.has(parent.tagName)) {
+      // React rejects the line breaks between rows and cells.
+      parent.children = parent.children.filter(({ type }) => type !== "text");
+    }
+    for (const child of [...parent.children]) visit(child);
+  };
+
+  const visit = (node: RootContent | ElementContent) => {
+    if (node.type === "text") {
+      text += node.value;
+    } else if (node.type === "element") {
+      const code = node.children[0];
+      if (
+        node.tagName === "pre" &&
+        code?.type === "element" &&
+        code.tagName === "code"
+      ) {
+        visitCodeBlock(node, code);
+      } else if (node.tagName === "li") {
+        visitListItem(node);
+      } else if (TEXT_BLOCKS.has(node.tagName)) {
+        const { position } = node;
+        visitBlock(node, position?.start.line, position?.end.line);
+      } else {
+        visitChildren(node);
+      }
+    }
+  };
+
+  visitChildren(tree);
+  return { tree, blocks, text };
+}
+
+function createElement(tagName: string, children: ElementContent[]): Element {
+  return { type: "element", tagName, properties: {}, children };
+}
+
+/** What a comment is about, with enough to find it again after an edit. */
+export type Anchor =
+  /** `quote` is the Markdown source of a block. */
+  | { kind: "line"; quote: string; line: number }
+  /** `quote` is a part of the rendered text. */
+  | { kind: "text"; quote: string; offset: number };
+
+export type Comment = { id: string; body: string; anchor: Anchor };
+
+export type Location = Pick<Block, "startLine" | "endLine" | "start" | "end">;
+
+/** Finds the anchor's quote, or the closest match if it occurs many times. */
+export function locate(
+  { blocks, text }: MarkdownDocument,
+  anchor: Anchor,
+): Location | undefined {
+  if (anchor.kind === "line") {
+    return closest(
+      blocks.filter(({ source }) => source === anchor.quote),
+      ({ startLine }) => Math.abs(startLine - anchor.line),
+    );
+  }
+
+  const offsets: number[] = [];
+  let offset = text.indexOf(anchor.quote);
+  while (offset !== -1) {
+    offsets.push(offset);
+    offset = text.indexOf(anchor.quote, offset + 1);
+  }
+  const start = closest(offsets, (value) => Math.abs(value - anchor.offset));
+  if (start === undefined) return undefined;
+  const end = start + anchor.quote.length;
+  const covered = blocks.filter(
+    (block) => block.start < end && block.end > start,
+  );
+  // Text outside of any block, such as in a raw <div>, has no known line. The
+  // block before it is the best hint.
+  const nearby =
+    covered.length > 0
+      ? covered
+      : blocks.filter((block) => block.end <= start).slice(-1);
+  const startLines = nearby.map(({ startLine }) => startLine);
+  const endLines = nearby.map(({ endLine }) => endLine);
+  return {
+    startLine: startLines.length > 0 ? Math.min(...startLines) : 1,
+    endLine: Math.max(1, ...endLines),
+    start,
+    end,
+  };
+}
+
+function closest<T>(
+  values: T[],
+  distance: (value: T) => number,
+): T | undefined {
+  return values.reduce<T | undefined>(
+    (best, value) =>
+      best === undefined || distance(value) < distance(best) ? value : best,
+    undefined,
+  );
+}
+
+export type LocatedComment = Comment & { location?: Location };
+
+/** In document order, with the comments whose text is gone at the end. */
+export function locateComments(
+  document: MarkdownDocument,
+  comments: Comment[],
+): LocatedComment[] {
+  return comments
+    .map((comment) => ({
+      ...comment,
+      location: locate(document, comment.anchor),
+    }))
+    .sort(
+      (a, b) =>
+        (a.location?.start ?? Infinity) - (b.location?.start ?? Infinity) || 0,
+    );
+}
+
+export function describeLocation(location: Location | undefined): string {
+  if (!location) return "No longer in the text";
+  const { startLine, endLine } = location;
+  return startLine === endLine
+    ? `Line ${startLine}`
+    : `Lines ${startLine}-${endLine}`;
+}
+
+/** Formats comments as Markdown, for pasting into a chat or a review. */
+export function formatComments(
+  comments: LocatedComment[],
+  fileName?: string,
+): string {
+  const title = fileName ? `# Comments on ${fileName}` : "# Comments";
+  const sections = comments.map(({ anchor, body, location }) => {
+    const quote = anchor.quote.replace(/^/gm, "> ");
+    return `## ${describeLocation(location)}\n\n${quote}\n\n${body}`;
+  });
+  return [title, ...sections].join("\n\n") + "\n";
+}

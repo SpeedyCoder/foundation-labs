@@ -1,0 +1,455 @@
+"use client";
+
+import {
+  ArrowsIn,
+  ArrowsOut,
+  ChatText,
+  Eye,
+  FolderOpen,
+  PencilSimple,
+} from "@phosphor-icons/react";
+import {
+  type DragEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
+
+import { Button } from "@/components/Button";
+import { CopyButton } from "@/components/CopyButton";
+import { Textarea } from "@/components/Textarea";
+import { useIsHydrated } from "@/lib/hooks";
+import {
+  type Anchor,
+  type Comment,
+  describeLocation,
+  formatComments,
+  locate,
+  type LocatedComment,
+  locateComments,
+  type MarkdownDocument,
+  renderMarkdown,
+} from "@/lib/markdown";
+import { cn } from "@/lib/utils";
+
+import { CommentForm } from "./CommentForm";
+import { CommentList } from "./CommentList";
+import { EXAMPLE } from "./example";
+import { MarkdownArticle } from "./MarkdownArticle";
+import { type Draft, EMPTY_DRAFT, loadDraft, saveDraft } from "./storage";
+import { selectedSpan, setHighlight, toRanges } from "./textRange";
+
+export function MarkdownViewer() {
+  // The prerendered HTML cannot know what this browser has stored, so start
+  // over with that after hydrating. Until then, saving would overwrite it.
+  const isHydrated = useIsHydrated();
+  return isHydrated ? (
+    <Viewer key="stored" initialDraft={loadDraft()} onChange={saveDraft} />
+  ) : (
+    <Viewer key="empty" initialDraft={EMPTY_DRAFT} />
+  );
+}
+
+/** Something to comment on, and where to put the button or form for that. */
+type Target = { anchor: Anchor; top: number; left: number };
+
+const FORM_WIDTH = 352;
+
+type ViewerProps = {
+  initialDraft: Draft;
+  onChange?: (draft: Draft) => void;
+};
+
+function Viewer({ initialDraft, onChange }: ViewerProps) {
+  const [draft, setDraft] = useState(initialDraft);
+  const [isEditing, setIsEditing] = useState(initialDraft.source === "");
+  const [isFullPage, setIsFullPage] = useState(false);
+  const [selected, setSelected] = useState<Target>();
+  const [target, setTarget] = useState<Target>();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const articleRef = useRef<HTMLElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const { source, fileName, comments } = draft;
+  const document = useMemo(() => renderMarkdown(source), [source]);
+  const located = useMemo(
+    () => locateComments(document, comments),
+    [document, comments],
+  );
+  const commentedLines = useMemo(
+    () =>
+      new Set(
+        located.flatMap(({ anchor, location }) =>
+          anchor.kind === "line" && location ? [location.startLine] : [],
+        ),
+      ),
+    [located],
+  );
+  const targetLocation = target && locate(document, target.anchor);
+
+  const hasSidebar = !isFullPage || comments.length > 0;
+
+  useEffect(() => onChange?.(draft), [draft, onChange]);
+
+  const toggleFullPage = useCallback(() => {
+    // Keep the line at the top of the screen where it is.
+    const markers = articleRef.current?.querySelectorAll("[data-line]") ?? [];
+    const topLine = [...markers].find(
+      (marker) => marker.getBoundingClientRect().top >= 0,
+    );
+    const top = topLine?.getBoundingClientRect().top ?? 0;
+    flushSync(() => setIsFullPage((current) => !current));
+    if (topLine) window.scrollBy(0, topLine.getBoundingClientRect().top - top);
+  }, []);
+
+  // Highlight the text that has comments, and the text getting one.
+  useEffect(() => {
+    const article = articleRef.current;
+    if (!article) return;
+    const commented = located.flatMap(({ anchor, location }) =>
+      anchor.kind === "text" && location ? [location] : [],
+    );
+    const location = target && locate(document, target.anchor);
+    setHighlight("comment", toRanges(article, commented));
+    setHighlight(
+      "comment-target",
+      toRanges(article, location ? [location] : []),
+    );
+    return () => {
+      setHighlight("comment", []);
+      setHighlight("comment-target", []);
+    };
+  }, [document, located, target, isEditing]);
+
+  // Offer to comment on the selection once it settles. This event also covers
+  // selecting with the keyboard and with touch handles.
+  useEffect(() => {
+    if (isEditing) return;
+    let timeout: ReturnType<typeof setTimeout>;
+    const update = () => {
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        const article = articleRef.current;
+        const container = containerRef.current;
+        const span = article ? selectedSpan(article) : undefined;
+        if (!span || !container) {
+          setSelected(undefined);
+          return;
+        }
+        const { start, end, range } = span;
+        const quote = document.text.slice(start, end);
+        const rect = range.getBoundingClientRect();
+        setSelected({
+          anchor: { kind: "text", quote, offset: start },
+          ...positionBelow(rect, container),
+        });
+      }, 150);
+    };
+    window.document.addEventListener("selectionchange", update);
+    return () => {
+      clearTimeout(timeout);
+      window.document.removeEventListener("selectionchange", update);
+    };
+  }, [document, isEditing]);
+
+  // The text wraps differently at another width, so move the form along.
+  useEffect(() => {
+    const article = articleRef.current;
+    const container = containerRef.current;
+    if (!article || !container) return;
+    const observer = new ResizeObserver(() => {
+      setSelected(undefined);
+      setTarget(
+        (current) =>
+          current && {
+            ...current,
+            ...positionOf(current.anchor, document, article, container),
+          },
+      );
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [document, isEditing]);
+
+  // Escape first cancels a comment, if there is one, and then leaves the full
+  // page view.
+  useEffect(() => {
+    if (!isFullPage) return;
+    const exit = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) toggleFullPage();
+    };
+    window.addEventListener("keydown", exit);
+    return () => window.removeEventListener("keydown", exit);
+  }, [isFullPage, toggleFullPage]);
+
+  const selectLine = useCallback(
+    (line: number) => {
+      const block = document.blocks.find(({ startLine }) => startLine === line);
+      const article = articleRef.current;
+      const container = containerRef.current;
+      if (!block || !article || !container) return;
+      const anchor: Anchor = { kind: "line", quote: block.source, line };
+      setSelected(undefined);
+      setTarget({
+        anchor,
+        ...positionOf(anchor, document, article, container),
+      });
+    },
+    [document],
+  );
+
+  const setComments = (update: (comments: Comment[]) => Comment[]) =>
+    setDraft((current) => ({ ...current, comments: update(current.comments) }));
+
+  const showDocument = (newDraft: Draft) => {
+    const count = comments.length;
+    if (
+      count > 0 &&
+      !window.confirm(
+        `This also deletes your ${count === 1 ? "comment" : `${count} comments`}. Continue?`,
+      )
+    ) {
+      return;
+    }
+    setDraft(newDraft);
+    setTarget(undefined);
+    setSelected(undefined);
+    setIsEditing(newDraft.source === "");
+  };
+
+  const openFile = async (file: File | undefined) => {
+    if (!file) return;
+    showDocument({
+      source: await file.text(),
+      fileName: file.name,
+      comments: [],
+    });
+  };
+
+  const showComment = ({ location }: LocatedComment) => {
+    setIsEditing(false);
+    // Waits for the article, in case the editor was open.
+    requestAnimationFrame(() =>
+      articleRef.current
+        ?.querySelector(`[data-line="${location?.startLine}"]`)
+        ?.scrollIntoView({ block: "center", behavior: "smooth" }),
+    );
+  };
+
+  return (
+    <div
+      // The layout around the tool reacts to this. See `full-page` in globals.css.
+      data-full-page={isFullPage || undefined}
+      onDragOver={(event: DragEvent) => {
+        if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+      }}
+      onDrop={(event: DragEvent) => {
+        const file = event.dataTransfer.files[0];
+        if (!file) return;
+        event.preventDefault();
+        void openFile(file);
+      }}
+    >
+      <div className="full-page:py-3 full-page:lg:sticky top-0 z-30 flex flex-wrap items-center gap-3 bg-blue-950 dark:bg-blue-100">
+        <CopyButton
+          intent="primary"
+          disabled={comments.length === 0}
+          text={formatComments(located, fileName)}
+          label={
+            comments.length === 0
+              ? "Copy comments"
+              : `Copy comments (${comments.length})`
+          }
+        />
+        <Button
+          intent="neutral"
+          disabled={source === ""}
+          onClick={() => {
+            setTarget(undefined);
+            setSelected(undefined);
+            setIsEditing(!isEditing);
+          }}
+        >
+          {isEditing ? <Eye /> : <PencilSimple />}
+          {isEditing ? "View" : "Edit"}
+        </Button>
+        <Button intent="neutral" onClick={() => fileInputRef.current?.click()}>
+          <FolderOpen />
+          Open file
+        </Button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".md,.markdown,.mdx,.txt,text/markdown,text/plain"
+          hidden
+          onChange={(event) => {
+            void openFile(event.target.files?.[0]);
+            // Lets the same file be opened again.
+            event.target.value = "";
+          }}
+        />
+        <Button
+          intent="neutral"
+          disabled={source === "" && comments.length === 0}
+          onClick={() => showDocument(EMPTY_DRAFT)}
+        >
+          Clear
+        </Button>
+        <Button intent="neutral" onClick={toggleFullPage}>
+          {isFullPage ? <ArrowsIn /> : <ArrowsOut />}
+          {isFullPage ? "Exit full page" : "Full page"}
+        </Button>
+        {fileName && (
+          <span className="min-w-0 truncate text-blue-400 dark:text-blue-800">
+            {fileName}
+          </span>
+        )}
+      </div>
+
+      <div
+        className={cn(
+          "full-page:mt-0 full-page:gap-4 mt-4 grid grid-cols-1 items-start gap-6",
+          hasSidebar && "lg:grid-cols-[minmax(0,1fr)_20rem]",
+        )}
+      >
+        {isEditing ? (
+          <div className="relative">
+            <Textarea
+              aria-label="Markdown source"
+              placeholder="Paste Markdown here, or drop a file"
+              className="full-page:h-[calc(100svh-5.25rem)] h-[34rem]"
+              value={source}
+              onChange={(event) => {
+                setDraft({ ...draft, source: event.target.value });
+                // Pasting a whole document means wanting to read it.
+                const { inputType } = event.nativeEvent as InputEvent;
+                if (source === "" && inputType === "insertFromPaste") {
+                  setIsEditing(false);
+                }
+              }}
+            />
+            {source === "" && (
+              <Button
+                intent="ghost"
+                className="absolute bottom-2 left-2"
+                onClick={() => showDocument({ source: EXAMPLE, comments: [] })}
+              >
+                Try an example
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div ref={containerRef} className="relative">
+            <div className="rounded-lg bg-white dark:bg-blue-200">
+              <MarkdownArticle
+                ref={articleRef}
+                document={document}
+                commentedLines={commentedLines}
+                onSelect={selectLine}
+              />
+            </div>
+            {selected && (
+              <Button
+                size="sm"
+                className="absolute z-10 mt-1.5 shadow-lg"
+                style={{ top: selected.top, left: selected.left }}
+                // Keeps the text selected.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setTarget(selected);
+                  setSelected(undefined);
+                }}
+              >
+                <ChatText />
+                Comment
+              </Button>
+            )}
+            {target && (
+              <div
+                className="absolute z-20 mt-1.5 max-w-full rounded-lg border border-blue-800 bg-white p-4 shadow-xl dark:border-blue-500 dark:bg-blue-200"
+                style={{
+                  top: target.top,
+                  left: target.left,
+                  width: FORM_WIDTH,
+                }}
+              >
+                {/* Not keyed by target, so that picking another line keeps what
+                    was already typed. */}
+                <CommentForm
+                  title={describeLocation(targetLocation)}
+                  onSave={(body) => {
+                    const { anchor } = target;
+                    const id = crypto.randomUUID();
+                    setComments((current) => [
+                      ...current,
+                      { id, body, anchor },
+                    ]);
+                    setTarget(undefined);
+                  }}
+                  onCancel={() => setTarget(undefined)}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        <section
+          aria-label="Comments"
+          hidden={!hasSidebar}
+          className="full-page:lg:top-17 full-page:lg:max-h-[calc(100svh-5.25rem)] lg:sticky lg:top-6 lg:max-h-[calc(100svh-3rem)] lg:overflow-y-auto"
+        >
+          <h2 className="mb-3 text-xl font-semibold tracking-tight">
+            Comments
+          </h2>
+          <CommentList
+            comments={located}
+            onShow={showComment}
+            onEdit={(id, body) =>
+              setComments((current) =>
+                current.map((comment) =>
+                  comment.id === id ? { ...comment, body } : comment,
+                ),
+              )
+            }
+            onDelete={(id) =>
+              setComments((current) =>
+                current.filter((comment) => comment.id !== id),
+              )
+            }
+          />
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** Below the first block or the text that `anchor` is about. */
+function positionOf(
+  anchor: Anchor,
+  document: MarkdownDocument,
+  article: HTMLElement,
+  container: HTMLElement,
+) {
+  const location = locate(document, anchor);
+  // A block with only an image has no text to go by.
+  const [range] =
+    location && location.end > location.start
+      ? toRanges(article, [location])
+      : [];
+  const marker = article.querySelector(`[data-line="${location?.startLine}"]`);
+  const element = range ?? marker?.parentElement ?? article;
+  return positionBelow(element.getBoundingClientRect(), container);
+}
+
+/** Below `rect` and within the container, as far as the form fits. */
+function positionBelow(rect: DOMRect, container: HTMLElement) {
+  const bounds = container.getBoundingClientRect();
+  const maxLeft = Math.max(0, bounds.width - FORM_WIDTH);
+  return {
+    top: rect.bottom - bounds.top,
+    left: Math.min(Math.max(0, rect.left - bounds.left), maxLeft),
+  };
+}

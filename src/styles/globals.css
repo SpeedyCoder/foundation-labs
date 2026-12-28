@@ -58,6 +58,9 @@
   --color-white-900: #fffffe;
 }
 
+/* Applies while a tool fills the whole page, without the site around it. */
+@custom-variant full-page (body:has([data-full-page]) &);
+
 @theme inline {
   --font-sans:
     var(--font-gabarito), ui-sans-serif, system-ui, sans-serif,
@@ -160,4 +163,252 @@
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='8'%3E%3Cpath d='M9 8V2q0-2 2-2h18q2 0 2 2v6z'/%3E%3C/svg%3E")
       left / 40px 8px round;
   }
+}
+
+/* The help text below each tool. */
+@utility about {
+  max-width: 44rem;
+  color: var(--color-blue-400);
+
+  @media (prefers-color-scheme: dark) {
+    color: var(--color-blue-900);
+  }
+
+  & h2 {
+    margin-top: --spacing(8);
+    font-size: var(--text-xl);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--color-blue-300);
+
+    @media (prefers-color-scheme: dark) {
+      color: var(--color-blue-950);
+    }
+  }
+
+  & p {
+    margin-top: --spacing(2);
+    line-height: 1.6;
+  }
+
+  & a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+/* A rendered Markdown document, with line numbers in its left margin. */
+@utility markdown {
+  --rule: var(--color-blue-900);
+  --subtle: var(--color-blue-950);
+  --muted: var(--color-blue-400);
+  --link: var(--color-blue-600);
+
+  /* Line markers are positioned against this. */
+  position: relative;
+  padding: --spacing(6) --spacing(4) --spacing(10) --spacing(13);
+  line-height: 1.65;
+  overflow-wrap: break-word;
+
+  @variant sm {
+    padding-right: --spacing(10);
+    padding-left: --spacing(18);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    --rule: var(--color-blue-400);
+    --subtle: var(--color-blue-300);
+    --muted: var(--color-blue-800);
+    --link: var(--color-blue-800);
+  }
+
+  & :is(p, ul, ol, dl, pre, blockquote, table, details, hr) {
+    margin-block: 1em;
+  }
+
+  & :is(h1, h2, h3, h4, h5, h6) {
+    margin-block: 1.6em 0.6em;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
+
+  & h1 {
+    font-size: 2.25em;
+  }
+
+  & h2 {
+    font-size: 1.6em;
+  }
+
+  & h3 {
+    font-size: 1.25em;
+  }
+
+  & > :first-child {
+    margin-top: 0;
+  }
+
+  & :is(ul, ol) {
+    padding-left: 1.6em;
+  }
+
+  & ul {
+    list-style: disc;
+  }
+
+  & ol {
+    list-style: decimal;
+  }
+
+  & li {
+    margin-block: 0.3em;
+
+    & > :is(ul, ol) {
+      margin-block: 0.3em;
+    }
+
+    &::marker {
+      color: var(--muted);
+    }
+  }
+
+  & .task-list-item {
+    list-style: none;
+
+    & input {
+      margin: 0 0.5em 0 -1.5em;
+    }
+  }
+
+  & a {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  & strong {
+    font-weight: 650;
+  }
+
+  & code {
+    border-radius: 4px;
+    padding: 0.15em 0.35em;
+    background: var(--subtle);
+    font-family: var(--font-geist-mono), monospace;
+    font-size: 0.875em;
+  }
+
+  & pre {
+    overflow-x: auto;
+    border-radius: 6px;
+    padding: --spacing(4);
+    background: var(--subtle);
+    font-family: var(--font-geist-mono), monospace;
+    font-size: 0.8125rem;
+
+    & code {
+      padding: 0;
+      background: none;
+      font-size: inherit;
+    }
+  }
+
+  & blockquote {
+    border-left: 3px solid var(--rule);
+    padding-left: 1em;
+    color: var(--muted);
+  }
+
+  & hr {
+    border-color: var(--rule);
+  }
+
+  & :is(th, td) {
+    border-bottom: 1px solid var(--rule);
+    padding: 0.45em 1.25em 0.45em 0;
+    text-align: left;
+    vertical-align: top;
+
+    &[align="center"] {
+      text-align: center;
+    }
+
+    &[align="right"] {
+      text-align: right;
+    }
+  }
+
+  & th {
+    font-weight: 600;
+  }
+
+  & img {
+    display: inline-block;
+  }
+
+  & summary {
+    cursor: pointer;
+  }
+}
+
+/* Without a `top`, it stays level with the first line of its block. */
+@utility line-marker {
+  position: absolute;
+  left: --spacing(1);
+  display: flex;
+  width: --spacing(10);
+  height: 1lh;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font: inherit;
+  letter-spacing: 0;
+  user-select: none;
+
+  @variant sm {
+    left: --spacing(3);
+  }
+
+  &::before {
+    content: attr(data-line);
+    font-family: var(--font-geist-mono), monospace;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--muted);
+    opacity: 0.75;
+  }
+
+  &[data-commented] {
+    background: var(--color-orange-800);
+
+    &::before {
+      color: var(--color-orange-200);
+      opacity: 1;
+    }
+  }
+
+  &:is(:hover, :focus-visible),
+  :is(h1, h2, h3, h4, h5, h6, p, tr, div, summary, span):hover > &,
+  tr:hover & {
+    background: var(--color-blue-600);
+
+    &::before {
+      content: "+" / attr(data-line);
+      font-size: 1rem;
+      font-weight: 500;
+      color: var(--color-white);
+      opacity: 1;
+    }
+  }
+}
+
+::highlight(comment) {
+  background-color: var(--color-orange-800);
+  color: var(--color-orange-100);
+}
+
+::highlight(comment-target) {
+  background-color: var(--color-blue-800);
+  color: var(--color-blue-100);
 }
