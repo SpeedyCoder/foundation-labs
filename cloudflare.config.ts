@@ -5,6 +5,9 @@ export default defineConfig({
     name: "foundation-labs",
     entrypoint: "vinext/server/fetch-handler",
     compatibilityDate: "2026-12-28",
+    domains: ["foundationlabs.dev"],
+    workersDev: true,
+    previewUrls: true,
     assets: {
       htmlHandling: "none",
       notFoundHandling: "none",
