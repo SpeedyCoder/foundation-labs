@@ -105,37 +105,56 @@ export default function HomePage() {
             Small games that run in your browser, with no download or sign-up.
           </p>
           <div className="mt-6 -mb-2 grid max-w-260 sm:grid-cols-2 lg:grid-cols-26">
-            {games.map(({ name, href, icon: Icon, description }, index) => (
-              <a
-                key={href}
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ zIndex: games.length - index }}
-                className={cn(
-                  "brick bg-moonstone-200 hover:bg-moonstone-300 dark:bg-moonstone-300 dark:hover:bg-moonstone-400 mr-0.5 flex min-h-28 items-center gap-4 px-6 py-5 text-white shadow-[inset_0_-2px_rgb(0_0_0/0.25)] transition-[translate,background-color] duration-200",
-                  GAME_BRICKS[index],
-                )}
-              >
-                <Icon
-                  aria-hidden
-                  className="text-moonstone-700 dark:text-moonstone-800 size-8 shrink-0"
-                />
-                <span className="min-w-0">
-                  <span className="block text-2xl font-medium tracking-tight">
-                    {name}
+            {games.map(
+              (
+                {
+                  name,
+                  href,
+                  icon: Icon,
+                  description,
+                  brickClassName,
+                  accentClassName,
+                  descriptionClassName,
+                },
+                index,
+              ) => (
+                <a
+                  key={href}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ zIndex: games.length - index }}
+                  className={cn(
+                    "brick mr-0.5 flex min-h-28 items-center gap-4 px-6 py-5 text-white shadow-[inset_0_-2px_rgb(0_0_0/0.25)] transition-[translate,background-color] duration-200",
+                    brickClassName,
+                    GAME_BRICKS[index],
+                  )}
+                >
+                  <Icon
+                    aria-hidden
+                    className={cn("size-8 shrink-0", accentClassName)}
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-2xl font-medium tracking-tight">
+                      {name}
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-1 block text-sm leading-snug",
+                        descriptionClassName,
+                      )}
+                    >
+                      {description}
+                    </span>
                   </span>
-                  <span className="text-moonstone-800 dark:text-moonstone-900 mt-1 block text-sm leading-snug">
-                    {description}
-                  </span>
-                </span>
-                <ArrowUpRight
-                  aria-hidden
-                  className="text-moonstone-700 dark:text-moonstone-800 ml-auto size-6 shrink-0"
-                />
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            ))}
+                  <ArrowUpRight
+                    aria-hidden
+                    className={cn("ml-auto size-6 shrink-0", accentClassName)}
+                  />
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              ),
+            )}
           </div>
         </section>
       </div>
