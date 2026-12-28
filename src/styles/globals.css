@@ -1,9 +1,5 @@
 @import "tailwindcss" source("..");
 
-/* Tailwind 4 only applies `hover:` on devices that support hovering. Keep it on
-   for touch too, otherwise the hover-revealed copy button is unreachable. */
-@custom-variant hover (&:hover);
-
 @theme {
   --color-moonstone: #58a4b0;
   --color-moonstone-100: #112224;
@@ -26,6 +22,7 @@
   --color-blue-700: #5484dd;
   --color-blue-800: #8dade8;
   --color-blue-900: #c6d6f4;
+  --color-blue-950: #e6eefb;
 
   --color-orange: #f58f29;
   --color-orange-100: #371d03;
@@ -63,12 +60,35 @@
 
 @theme inline {
   --font-sans:
-    var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif,
+    var(--font-gabarito), ui-sans-serif, system-ui, sans-serif,
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-mono:
+    var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-/* Tailwind 3 defaults that Tailwind 4 changed. */
 @layer base {
+  html {
+    background-color: var(--color-blue-950);
+    color: var(--color-blue-300);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-blue-600);
+    outline-offset: 2px;
+  }
+
+  /* The count field has its own stepper buttons. */
+  input[type="number"] {
+    appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+  }
+
+  /* Tailwind 3 defaults that Tailwind 4 changed. */
   *,
   ::after,
   ::before,
@@ -80,5 +100,48 @@
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* Horizontal bounds shared by the header, the page content and the footer. */
+@utility page-width {
+  width: 100%;
+  max-width: 76rem;
+  margin-inline: auto;
+  padding-inline: --spacing(4);
+
+  @variant sm {
+    padding-inline: --spacing(10);
+  }
+}
+
+@utility wall {
+  height: 184px;
+  background: url("./wall.svg") --spacing(4) 0 repeat-x;
+
+  /* Studs repeat every 40px. These offsets line them up with the left edge of
+     `page-width`, so that bricks placed on the wall fit onto its studs. */
+  @variant sm {
+    background-position-x: 0;
+  }
+
+  @media (width >= 76rem) {
+    background-position-x: calc(50% - 8px);
+  }
+}
+
+/* A tile shaped like a brick, with a row of studs along its top edge. */
+@utility brick {
+  position: relative;
+  border-radius: 4px;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 100%;
+    height: 8px;
+    background-color: inherit;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='8'%3E%3Cpath d='M9 8V2q0-2 2-2h18q2 0 2 2v6z'/%3E%3C/svg%3E")
+      left / 40px 8px round;
   }
 }
