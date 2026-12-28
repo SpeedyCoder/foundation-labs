@@ -2,15 +2,41 @@
 
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
-import { ArrowsCounterClockwise, Copy } from "@phosphor-icons/react";
-import { useState } from "react";
+import { cn } from "@/lib/utils";
+import {
+  ArrowsClockwise,
+  Check,
+  Copy,
+  Minus,
+  Plus,
+} from "@phosphor-icons/react";
+import { useState, useSyncExternalStore } from "react";
 import { v4 as uuid } from "uuid";
 
-export default function UUIDPage() {
-  const [uuids, setUuids] = useState<string[]>(() => [uuid()]);
-  const count = uuids.length;
+const MAX_COUNT = 1000;
 
-  const setCount = (newCount: number) => {
+const noSubscription = () => () => undefined;
+
+/** False in the prerendered HTML and while hydrating, true from then on. */
+function useIsHydrated() {
+  return useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+}
+
+export default function UUIDPage() {
+  // The page is prerendered, so a UUID in its HTML would be the same for every
+  // visitor. Hold back a hidden placeholder until this browser has its own.
+  const isHydrated = useIsHydrated();
+  const [uuids, setUuids] = useState<string[]>(() => [uuid()]);
+  const [copiedText, setCopiedText] = useState<string>();
+  const count = uuids.length;
+  const allUuids = uuids.join("\n");
+
+  const setCount = (value: number) => {
+    const newCount = Math.min(Math.max(Math.abs(value), 1), MAX_COUNT);
     const missingIds = Array.from(
       { length: Math.max(0, newCount - count) },
       () => uuid(),
@@ -18,62 +44,97 @@ export default function UUIDPage() {
     setUuids([...uuids.slice(0, newCount), ...missingIds]);
   };
 
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedText(text);
+      setTimeout(() => setCopiedText(undefined), 2000);
+    } catch (error) {
+      console.error("failed to copy to clipboard", error);
+    }
+  };
+
   return (
-    <div className="flex flex-col items-center">
-      <div className="flex flex-col items-center gap-6 pt-6">
-        <h1 className="text-moonstone-300 text-3xl font-bold">
-          UUID Generator
-        </h1>
-        <div className="flex w-full flex-row items-center justify-between gap-4">
-          <div className="flex flex-row items-center gap-4">
-            <label className="font-bold">Count:</label>
-            <Input
-              id="count"
-              type="number"
-              value={count}
-              className="w-16"
-              onChange={(event) => {
-                const newCount = parseInt(event.target.value);
-                if (Number.isNaN(newCount)) {
-                  return;
-                }
-                setCount(
-                  newCount === 0 ? 1 : newCount < 0 ? newCount * -1 : newCount,
-                );
-              }}
-            />
-          </div>
-          <Button onClick={() => setUuids(uuids.map(() => uuid()))}>
-            <ArrowsCounterClockwise />
-            Regenerate
-          </Button>
-        </div>
+    <div className="page-width pt-10 pb-20 sm:pt-16">
+      <h1 className="text-5xl font-semibold tracking-[-0.035em] sm:text-7xl">
+        UUID Generator
+      </h1>
 
-        <div className="group relative">
-          <textarea
-            id="uuids"
-            className="w-[350px] resize-none rounded-lg border px-6 py-3 text-sm leading-6 outline-none sm:w-[400px] sm:text-base"
-            rows={Math.min(count, 20)}
-            readOnly
-            value={uuids.join("\n")}
-          />
-
+      <div className="mt-8 flex flex-wrap gap-3 sm:mt-10">
+        <div className="flex rounded-lg bg-white">
           <Button
-            className="absolute top-1 right-1 opacity-0 group-hover:opacity-100"
-            intent="neutral"
-            size="sm"
-            onClick={() => {
-              navigator.clipboard
-                .writeText(uuids.join("\n"))
-                .catch((error) =>
-                  console.error("failed to copy email to clipboard", error),
-                );
-            }}
+            intent="ghost"
+            size="icon"
+            aria-label="Remove one"
+            disabled={count === 1}
+            onClick={() => setCount(count - 1)}
           >
-            <Copy />
+            <Minus />
+          </Button>
+          <Input
+            id="count"
+            aria-label="Count"
+            type="number"
+            min={1}
+            max={MAX_COUNT}
+            value={count}
+            className="w-16 px-1 text-center text-lg font-medium"
+            onChange={(event) => {
+              const newCount = parseInt(event.target.value);
+              if (!Number.isNaN(newCount)) {
+                setCount(newCount);
+              }
+            }}
+          />
+          <Button
+            intent="ghost"
+            size="icon"
+            aria-label="Add one"
+            disabled={count === MAX_COUNT}
+            onClick={() => setCount(count + 1)}
+          >
+            <Plus />
           </Button>
         </div>
+        <Button onClick={() => setUuids(uuids.map(() => uuid()))}>
+          <ArrowsClockwise />
+          Regenerate
+        </Button>
+        <Button id="copy" intent="neutral" onClick={() => copy(allUuids)}>
+          {copiedText === allUuids ? <Check /> : <Copy />}
+          <span aria-live="polite">
+            {copiedText === allUuids
+              ? "Copied"
+              : count === 1
+                ? "Copy"
+                : "Copy all"}
+          </span>
+        </Button>
       </div>
+
+      <ul
+        id="uuids"
+        className={cn(
+          "mt-8 max-w-2xl divide-y divide-blue-900",
+          !isHydrated && "invisible",
+        )}
+      >
+        {uuids.map((id, index) => (
+          <li key={index} className="flex items-center justify-between py-1.5">
+            <span className="font-mono text-[clamp(0.6875rem,3.45vw,1.375rem)] whitespace-nowrap">
+              {isHydrated ? id : "00000000-0000-0000-0000-000000000000"}
+            </span>
+            <Button
+              intent="ghost"
+              size="icon"
+              aria-label={`Copy ${isHydrated ? id : ""}`}
+              onClick={() => copy(id)}
+            >
+              {copiedText === id ? <Check /> : <Copy />}
+            </Button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

@@ -1,45 +1,38 @@
-"use client";
-
-import { ArrowsCounterClockwise, Plus } from "@phosphor-icons/react";
-import { Lego } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, Fingerprint } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 
 export default function HomePage() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-b from-blue-200 to-moonstone text-white">
-      <div className="container flex flex-col items-center justify-center gap-12 px-4 py-16">
-        <div className="flex flex-col items-center gap-10 text-center sm:flex-row">
-          <Lego className="text-orange" size={84} />
-          <h1 className="text-5xl font-extrabold tracking-tight text-white sm:text-[5rem]">
-            <span className="text-yellow">Foundation</span> Labs
-          </h1>
-        </div>
-
-        <div className="flex flex-col gap-4 rounded-xl bg-white/10 p-6 text-white sm:p-12 md:px-24">
-          <h3 className="text-3xl font-bold">
-            Minimalist online tooling for developers
-          </h3>
-          <div className="text-lg">
-            Making online tooling beautiful. One tool at a time.
-          </div>
-        </div>
-        <div className="flex flex-col items-center gap-4">
-          <h3 className="text-3xl font-bold">Tools</h3>
-          <div className="grid grid-cols-4 gap-4">
-            <Link
-              href="uuid-generator"
-              className="col-span-2 flex flex-row items-center gap-2 rounded-lg border border-white p-3 hover:bg-white/10"
-            >
-              <ArrowsCounterClockwise />
-              UUID Generator
-            </Link>
-            <div className="col-span-2 flex flex-row items-center gap-2 rounded-lg border border-white p-3">
-              <Plus />
-              More tools coming soon!
-            </div>
-          </div>
-        </div>
+    <div className="page-width flex flex-1 flex-col justify-between gap-16 pt-10 sm:pt-16">
+      <div>
+        <h1 className="max-w-[20ch] text-[clamp(2.75rem,7vw,5.75rem)] leading-[0.98] font-semibold tracking-[-0.035em] text-balance">
+          Minimalist online tooling for developers
+        </h1>
+        <p className="mt-6 text-xl text-blue-400 sm:text-2xl">
+          Making online tooling beautiful. One tool at a time.
+        </p>
       </div>
-    </main>
+
+      {/* The tools are bricks pressed onto the wall below. Each one covers the
+          studs it sits on, which show again when it lifts on hover. */}
+      <section
+        aria-label="Tools"
+        className="-mb-2 flex flex-col gap-x-0.5 sm:flex-row"
+      >
+        <Link
+          href="/uuid-generator"
+          className="brick z-10 flex h-24 items-center gap-4 bg-blue-300 px-6 text-white transition-[translate,background-color] duration-200 hover:bg-blue-400 motion-safe:hover:-translate-y-2 sm:w-110"
+        >
+          <Fingerprint aria-hidden className="size-8 text-blue-800" />
+          <span className="text-2xl font-medium tracking-tight">
+            UUID Generator
+          </span>
+          <ArrowRight aria-hidden className="ml-auto size-6 text-blue-800" />
+        </Link>
+        <div className="brick flex h-24 items-center bg-white px-6 text-xl text-blue-400 sm:w-90">
+          More tools coming soon!
+        </div>
+      </section>
+    </div>
   );
 }
