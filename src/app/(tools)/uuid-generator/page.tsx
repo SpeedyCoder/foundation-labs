@@ -61,7 +61,7 @@ export default function UUIDPage() {
       </h1>
 
       <div className="mt-8 flex flex-wrap gap-3 sm:mt-10">
-        <div className="flex rounded-lg bg-white">
+        <div className="flex rounded-lg bg-white dark:bg-blue-200">
           <Button
             intent="ghost"
             size="icon"
@@ -115,7 +115,7 @@ export default function UUIDPage() {
       <ul
         id="uuids"
         className={cn(
-          "mt-8 max-w-2xl divide-y divide-blue-900",
+          "mt-8 max-w-2xl divide-y divide-blue-900 dark:divide-blue-300",
           !isHydrated && "invisible",
         )}
       >
