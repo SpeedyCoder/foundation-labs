@@ -15,14 +15,7 @@ type CommentListProps = {
   onDelete: (id: string) => void;
 };
 
-export function CommentList({
-  comments,
-  onShow,
-  onEdit,
-  onDelete,
-}: CommentListProps) {
-  const [editedId, setEditedId] = useState<string>();
-
+export function CommentList({ comments, ...actions }: CommentListProps) {
   if (comments.length === 0) {
     return (
       <p className="text-blue-400 dark:text-blue-800">
@@ -30,61 +23,72 @@ export function CommentList({
       </p>
     );
   }
-
   return (
     <ul className="flex flex-col gap-3">
-      {comments.map((comment) => {
-        const { id, anchor, body, location } = comment;
-        const title = describeLocation(location);
-        return (
-          <li key={id} className="rounded-lg bg-white p-4 dark:bg-blue-200">
-            {editedId === id ? (
-              <CommentForm
-                title={title}
-                initialBody={body}
-                onSave={(newBody) => {
-                  onEdit(id, newBody);
-                  setEditedId(undefined);
-                }}
-                onCancel={() => setEditedId(undefined)}
-              />
-            ) : (
-              <>
-                <div className="-mt-1.5 -mr-1.5 flex items-center">
-                  <button
-                    type="button"
-                    className="mr-auto rounded-sm text-sm font-medium text-blue-600 enabled:hover:underline dark:text-blue-800"
-                    disabled={!location}
-                    onClick={() => onShow(comment)}
-                  >
-                    {title}
-                  </button>
-                  <Button
-                    intent="ghost"
-                    size="iconSm"
-                    aria-label="Edit comment"
-                    onClick={() => setEditedId(id)}
-                  >
-                    <PencilSimple />
-                  </Button>
-                  <Button
-                    intent="ghost"
-                    size="iconSm"
-                    aria-label="Delete comment"
-                    onClick={() => onDelete(id)}
-                  >
-                    <Trash />
-                  </Button>
-                </div>
-                <blockquote className="mt-1 line-clamp-3 border-l-2 border-blue-800 pl-3 text-sm break-words whitespace-pre-line text-blue-400 dark:border-blue-500 dark:text-blue-800">
-                  {anchor.quote}
-                </blockquote>
-                <p className="mt-2.5 break-words whitespace-pre-wrap">{body}</p>
-              </>
-            )}
-          </li>
-        );
-      })}
+      {comments.map((comment) => (
+        <CommentItem key={comment.id} comment={comment} {...actions} />
+      ))}
     </ul>
+  );
+}
+
+type CommentItemProps = Omit<CommentListProps, "comments"> & {
+  comment: LocatedComment;
+};
+
+function CommentItem({ comment, onShow, onEdit, onDelete }: CommentItemProps) {
+  const { id, anchor, body, location } = comment;
+  /** Undefined while not editing. */
+  const [newBody, setNewBody] = useState<string>();
+  const title = describeLocation(location);
+
+  return (
+    <li className="rounded-lg bg-white p-4 dark:bg-blue-200">
+      {newBody !== undefined ? (
+        <CommentForm
+          title={title}
+          body={newBody}
+          onBodyChange={setNewBody}
+          onSave={(savedBody) => {
+            onEdit(id, savedBody);
+            setNewBody(undefined);
+          }}
+          onCancel={() => setNewBody(undefined)}
+        />
+      ) : (
+        <>
+          <div className="-mt-1.5 -mr-1.5 flex items-center">
+            <button
+              type="button"
+              className="mr-auto rounded-sm text-sm font-medium text-blue-600 enabled:hover:underline dark:text-blue-800"
+              disabled={!location}
+              onClick={() => onShow(comment)}
+            >
+              {title}
+            </button>
+            <Button
+              intent="ghost"
+              size="iconSm"
+              aria-label="Edit comment"
+              onClick={() => setNewBody(body)}
+            >
+              <PencilSimple />
+            </Button>
+            <Button
+              intent="ghost"
+              size="iconSm"
+              aria-label="Delete comment"
+              onClick={() => onDelete(id)}
+            >
+              <Trash />
+            </Button>
+          </div>
+          <blockquote className="mt-1 line-clamp-3 border-l-2 border-blue-800 pl-3 text-sm break-words whitespace-pre-line text-blue-400 dark:border-blue-500 dark:text-blue-800">
+            {anchor.quote}
+          </blockquote>
+          <p className="mt-2.5 break-words whitespace-pre-wrap">{body}</p>
+        </>
+      )}
+    </li>
   );
 }

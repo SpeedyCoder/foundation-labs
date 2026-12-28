@@ -175,6 +175,8 @@ function ErrorMessage({ error }: { error: JsonError }) {
 const MAX_RENDERED_LINES = 1000;
 const LINES_PER_WINDOW = 150;
 const LINES_ABOVE_VIEW = 50;
+/** Browsers limit the height of an element, Firefox to about this much. */
+const MAX_HEIGHT = 15_000_000;
 
 type JsonLinesProps = {
   lines: JsonLine[];
@@ -182,11 +184,17 @@ type JsonLinesProps = {
   onToggle: (id: number) => void;
 };
 
-function JsonLines({ lines, indent, onToggle }: JsonLinesProps) {
+function JsonLines({ lines: allLines, indent, onToggle }: JsonLinesProps) {
   const [scrollTop, setScrollTop] = useState(0);
   // The h-6 of a line, in pixels. It depends on the browser's font size.
   const [lineHeight] = useState(
     () => 1.5 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+  );
+  const maxLines = Math.floor(MAX_HEIGHT / lineHeight);
+  const isCut = allLines.length > maxLines;
+  const lines = useMemo(
+    () => (isCut ? allLines.slice(0, maxLines) : allLines),
+    [allLines, isCut, maxLines],
   );
   const isWindowed = lines.length > MAX_RENDERED_LINES;
   // Moves in steps, so that scrolling does not re-render on every line.
@@ -222,6 +230,12 @@ function JsonLines({ lines, indent, onToggle }: JsonLinesProps) {
           />
         ))}
       </div>
+      {isCut && (
+        <p className="px-4 pt-3 font-sans text-base">
+          Only the first {maxLines.toLocaleString("en")} lines fit here.
+          Collapse some sections to see more. Copying includes everything.
+        </p>
+      )}
     </div>
   );
 }

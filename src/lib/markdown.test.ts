@@ -8,6 +8,7 @@ import {
   formatComments,
   locate,
   locateComments,
+  MarkdownError,
   renderMarkdown,
 } from "./markdown.ts";
 
@@ -66,13 +67,35 @@ void test("removes unsafe HTML", () => {
 
 const text = "same\n\nother words\n\nsame";
 
+void test("removes names that would replace properties of the document", () => {
+  const { tree } = renderMarkdown(
+    '<img name="body" id="body" src="https://a.dev/a.png"> <a name="b" id="c">x</a>',
+  );
+  const json = JSON.stringify(tree);
+  assert.doesNotMatch(json, /"body"/);
+  assert.match(json, /"name":"b"/);
+  assert.match(json, /"id":"c"/);
+});
+
+void test("refuses documents that are too large to show", () => {
+  for (const source of [
+    "<div>".repeat(300),
+    "<div>".repeat(5000),
+    "a\n".repeat(500_001),
+  ]) {
+    assert.throws(() => renderMarkdown(source), MarkdownError);
+  }
+  assert.doesNotThrow(() => renderMarkdown("<div>".repeat(150)));
+});
+
 void test("finds lines again after an edit", () => {
   const anchor = anchorToLine(renderMarkdown(text), 5)!;
   const line = (source: string) =>
     locate(renderMarkdown(source), anchor)?.startLine;
   assert.equal(line(text), 5);
   assert.equal(line("New\n\n" + text), 7);
-  // Rather than moving to the other "same".
+  // Rather than moving to the other "same", or to a new one.
+  assert.equal(line("same\n\n" + text), undefined);
   assert.equal(line("same\n\nother words\n\nsame!"), undefined);
 });
 

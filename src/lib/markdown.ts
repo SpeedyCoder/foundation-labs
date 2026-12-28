@@ -31,13 +31,47 @@ export type MarkdownDocument = {
   text: string;
 };
 
+/** The deepest nesting of elements that is safe to render recursively. */
+const MAX_DEPTH = 200;
+
+/** Longer documents would freeze the page for more than a few seconds. */
+const MAX_LENGTH = 1_000_000;
+
+/** A document that cannot be shown. The message is for the user. */
+export class MarkdownError extends Error {}
+
+const SANITIZE_SCHEMA: typeof defaultSchema = {
+  ...defaultSchema,
+  // Prefixing ids, the default, would break links to them within the document.
+  clobberPrefix: "",
+  attributes: {
+    ...defaultSchema.attributes,
+    // Without a prefix, <img name="body"> would replace `document.body`. That
+    // takes a name, or an id on an image. Names on links are harmless.
+    "*": (defaultSchema.attributes?.["*"] ?? []).filter(
+      (name) => name !== "name" && name !== "id",
+    ),
+    ...Object.fromEntries(
+      (defaultSchema.tagNames ?? [])
+        .filter((tagName) => tagName !== "img")
+        .map((tagName) => [
+          tagName,
+          [
+            ...(defaultSchema.attributes?.[tagName] ?? []),
+            "id",
+            ...(tagName === "a" ? ["name"] : []),
+          ],
+        ]),
+    ),
+  },
+};
+
 const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
-  // Prefixing ids, the default, would break links to them within the document.
-  .use(rehypeSanitize, { ...defaultSchema, clobberPrefix: "" })
+  .use(rehypeSanitize, SANITIZE_SCHEMA)
   .use(rehypeSlug);
 
 const TEXT_BLOCKS = new Set([
@@ -51,12 +85,32 @@ const LIST_ITEM_BLOCKS = new Set(
   ),
 );
 
+const tooDeep = () =>
+  new MarkdownError("This document is nested too deeply to show.");
+
+function parse(source: string): Root {
+  try {
+    return processor.runSync(processor.parse(source));
+  } catch (error) {
+    // The parsers recurse, and run out of stack.
+    if (error instanceof RangeError) throw tooDeep();
+    throw error;
+  }
+}
+
+/** Throws a `MarkdownError` if the document is too large. */
 export function renderMarkdown(markdown: string): MarkdownDocument {
   const source = markdown.replace(/\r\n?/g, "\n");
+  if (source.length > MAX_LENGTH) {
+    throw new MarkdownError(
+      "This document is too long to show. The limit is 1 MB.",
+    );
+  }
   const sourceLines = source.split("\n");
-  const tree = processor.runSync(processor.parse(source));
+  const tree = parse(source);
   const blocks: Block[] = [];
   let text = "";
+  let depth = 0;
 
   /** Walks the children of `element` as one block. */
   const visitBlock = (
@@ -156,7 +210,9 @@ export function renderMarkdown(markdown: string): MarkdownDocument {
       // React rejects the line breaks between rows and cells.
       parent.children = parent.children.filter(({ type }) => type !== "text");
     }
+    if (++depth > MAX_DEPTH) throw tooDeep();
     for (const child of [...parent.children]) visit(child);
+    depth--;
   };
 
   const visit = (node: RootContent | ElementContent) => {
@@ -303,12 +359,11 @@ function occurrenceOf<T>(match: T, matches: T[]): Occurrence {
 
 /**
  * Picks the same occurrence as before. If an edit added or removed one of
- * several, there is no telling which one is left, and guessing could move a
+ * several, there is no telling which one is meant, and guessing could move a
  * comment to text it is not about.
  */
 function pick<T>(matches: T[], { index, count }: Occurrence): T | undefined {
-  if (matches.length === count) return matches[index];
-  return count === 1 ? matches[0] : undefined;
+  return matches.length === count ? matches[index] : undefined;
 }
 
 export type LocatedComment = Comment & { location?: Location };

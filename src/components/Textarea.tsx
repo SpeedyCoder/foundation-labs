@@ -1,14 +1,21 @@
+"use client";
+
 import * as React from "react";
 
+import { useIsHydrated } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
 /** A monospace text field, for source text rather than prose. */
 export function Textarea({
   className,
+  readOnly,
   ...props
 }: React.ComponentProps<"textarea">) {
+  // React does not know about text entered before it takes over the page.
+  const isHydrated = useIsHydrated();
   return (
     <textarea
+      readOnly={readOnly ?? !isHydrated}
       spellCheck={false}
       autoCapitalize="off"
       autoComplete="off"

@@ -35,6 +35,7 @@ import {
   type LocatedComment,
   locateComments,
   type MarkdownDocument,
+  MarkdownError,
   renderMarkdown,
 } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
@@ -42,7 +43,7 @@ import { cn } from "@/lib/utils";
 import { CommentForm } from "./CommentForm";
 import { CommentList } from "./CommentList";
 import { EXAMPLE } from "./example";
-import { isRemoteImage, MarkdownArticle } from "./MarkdownArticle";
+import { MarkdownArticle } from "./MarkdownArticle";
 import { type Draft, EMPTY_DRAFT, loadDraft, saveDraft } from "./storage";
 import { selectedSpan, setHighlight, toRanges } from "./textRange";
 
@@ -73,20 +74,31 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
   const [isEditing, setIsEditing] = useState(initialDraft.source === "");
   const [isFullPage, setIsFullPage] = useState(false);
   const [isSaved, setIsSaved] = useState(true);
-  const [areImagesShown, setAreImagesShown] = useState(false);
+  const [shownImages, setShownImages] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
   const [selected, setSelected] = useState<Target>();
   const [target, setTarget] = useState<Target>();
+  const [newBody, setNewBody] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lastFileRef = useRef<File>(undefined);
 
   const { source, fileName, comments } = draft;
-  // Parsing a long document on every key press would make typing slow.
+  // Parsing a long document on every key press would make typing slow. While
+  // editing, only the list of comments needs it.
   const [settledSource, setSettledSource] = useState(source);
-  const parsedSource = isEditing ? settledSource : source;
-  const document = useMemo(() => renderMarkdown(parsedSource), [parsedSource]);
-  const hasImages = useMemo(() => hasRemoteImage(document.tree), [document]);
+  const parsedSource = !isEditing
+    ? source
+    : comments.length > 0
+      ? settledSource
+      : "";
+  const { document, error } = useMemo(
+    () => tryRender(parsedSource),
+    [parsedSource],
+  );
+  const images = useMemo(() => remoteImages(document.tree), [document]);
   const located = useMemo(
     () => locateComments(document, comments),
     [document, comments],
@@ -220,23 +232,29 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
     [document],
   );
 
+  const cancelComment = () => {
+    setTarget(undefined);
+    setNewBody("");
+  };
+
   const setComments = (update: (comments: Comment[]) => Comment[]) =>
     setDraft((current) => ({ ...current, comments: update(current.comments) }));
 
   const showDocument = (newDraft: Draft) => {
-    const count = comments.length;
+    const losses = [
+      comments.length > 0 && "your comments",
+      newBody.trim() !== "" && "the comment you are writing",
+      draft.isEdited && "your changes to the text",
+    ].filter((loss) => typeof loss === "string");
     if (
-      count > 0 &&
-      !window.confirm(
-        `This also deletes your ${count === 1 ? "comment" : `${count} comments`}. Continue?`,
-      )
+      losses.length > 0 &&
+      !window.confirm(`This also deletes ${losses.join(" and ")}. Continue?`)
     ) {
       return;
     }
     setDraft(newDraft);
-    setTarget(undefined);
+    cancelComment();
     setSelected(undefined);
-    setAreImagesShown(false);
     setIsEditing(newDraft.source === "");
   };
 
@@ -288,7 +306,6 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
           intent="neutral"
           disabled={source === ""}
           onClick={() => {
-            setTarget(undefined);
             setSelected(undefined);
             setIsEditing(!isEditing);
           }}
@@ -322,8 +339,11 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
           {isFullPage ? <ArrowsIn /> : <ArrowsOut />}
           {isFullPage ? "Exit full page" : "Full page"}
         </Button>
-        {hasImages && !areImagesShown && !isEditing && (
-          <Button intent="neutral" onClick={() => setAreImagesShown(true)}>
+        {!isEditing && images.some((image) => !shownImages.has(image)) && (
+          <Button
+            intent="neutral"
+            onClick={() => setShownImages(new Set(images))}
+          >
             <ImageIcon />
             Load images
           </Button>
@@ -357,12 +377,18 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
               className="full-page:h-[calc(100svh-5.25rem)] h-[34rem]"
               value={source}
               onChange={(event) => {
-                setDraft({ ...draft, source: event.target.value });
-                // Pasting a whole document means wanting to read it.
+                const newSource = event.target.value;
                 const { inputType } = event.nativeEvent as InputEvent;
-                if (source === "" && inputType === "insertFromPaste") {
-                  setIsEditing(false);
-                }
+                const isWholeDocument =
+                  source === "" && inputType === "insertFromPaste";
+                setDraft({
+                  source: newSource,
+                  fileName: newSource === "" ? undefined : fileName,
+                  isEdited: newSource !== "" && !isWholeDocument,
+                  comments,
+                });
+                // Pasting a whole document means wanting to read it.
+                if (isWholeDocument) setIsEditing(false);
               }}
             />
             {source === "" && (
@@ -378,10 +404,16 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
         ) : (
           <div ref={containerRef} className="relative">
             <div className="rounded-lg bg-white dark:bg-blue-200">
+              {error && (
+                <p role="alert" className="px-6 pt-6">
+                  {error} You can still read and change it with
+                  &quot;Edit&quot;.
+                </p>
+              )}
               <MarkdownArticle
                 ref={articleRef}
                 document={document}
-                areImagesShown={areImagesShown}
+                shownImages={shownImages}
                 commentedLines={commentedLines}
                 onSelect={selectLine}
               />
@@ -415,6 +447,8 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
                     was already typed. */}
                 <CommentForm
                   title={describeLocation(targetLocation)}
+                  body={newBody}
+                  onBodyChange={setNewBody}
                   onSave={(body) => {
                     const { anchor } = target;
                     const id = crypto.randomUUID();
@@ -422,9 +456,9 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
                       ...current,
                       { id, body, anchor },
                     ]);
-                    setTarget(undefined);
+                    cancelComment();
                   }}
-                  onCancel={() => setTarget(undefined)}
+                  onCancel={cancelComment}
                 />
               </div>
             )}
@@ -461,11 +495,28 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
   );
 }
 
-function hasRemoteImage(node: Root | RootContent): boolean {
-  if (node.type === "element" && node.tagName === "img") {
-    return isRemoteImage(node.properties.src);
+const EMPTY_DOCUMENT = renderMarkdown("");
+
+/** Falls back to an empty document, so that the source stays within reach. */
+function tryRender(source: string): {
+  document: MarkdownDocument;
+  error?: string;
+} {
+  try {
+    return { document: renderMarkdown(source) };
+  } catch (error) {
+    if (!(error instanceof MarkdownError)) throw error;
+    return { document: EMPTY_DOCUMENT, error: error.message };
   }
-  return "children" in node && node.children.some(hasRemoteImage);
+}
+
+/** Other image addresses are relative to a file that this page does not have. */
+function remoteImages(node: Root | RootContent): string[] {
+  if (node.type === "element" && node.tagName === "img") {
+    const { src } = node.properties;
+    return typeof src === "string" && /^https?:\/\//i.test(src) ? [src] : [];
+  }
+  return "children" in node ? node.children.flatMap(remoteImages) : [];
 }
 
 /** Below the first block or the text that `anchor` is about. */

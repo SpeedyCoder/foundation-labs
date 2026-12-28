@@ -5,6 +5,8 @@ const STORAGE_KEY = "markdown-viewer-draft";
 export type Draft = {
   source: string;
   fileName?: string;
+  /** Whether the source was typed in or changed here, and is nowhere else. */
+  isEdited?: boolean;
   comments: Comment[];
 };
 

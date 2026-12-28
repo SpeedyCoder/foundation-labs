@@ -249,6 +249,11 @@
     margin-top: 0;
   }
 
+  /* Keeps the target of a link clear of the toolbar in the full page view. */
+  & [id] {
+    scroll-margin-top: --spacing(20);
+  }
+
   & :is(ul, ol) {
     padding-left: 1.6em;
   }

@@ -1,23 +1,24 @@
 "use client";
 
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
-import { createContext, memo, type RefObject, use } from "react";
+import { createContext, memo, type RefObject, use, useEffect } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 
 import { LINE_MARKER, type MarkdownDocument } from "@/lib/markdown";
+import { decodeUrl } from "@/lib/url";
 
 /**
  * Loading an image tells its host that someone reads the document, so that
  * needs to be asked for.
  */
-const ImagesContext = createContext(false);
+const ImagesContext = createContext<ReadonlySet<string>>(new Set());
 
 function Image({
   node: _,
   ...props
 }: React.ComponentProps<"img"> & { node?: unknown }) {
-  const areImagesShown = use(ImagesContext);
-  if (areImagesShown && isRemoteImage(props.src)) {
+  const shownImages = use(ImagesContext);
+  if (typeof props.src === "string" && shownImages.has(props.src)) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img {...props} alt={props.alt ?? ""} referrerPolicy="no-referrer" />
@@ -33,11 +34,6 @@ function Image({
       className="image-placeholder"
     />
   );
-}
-
-/** Other addresses are relative to a file that this page does not have. */
-export function isRemoteImage(src: unknown) {
-  return typeof src === "string" && /^https?:\/\//i.test(src);
 }
 
 type LineMarkers = {
@@ -115,21 +111,48 @@ const Content = memo(function Content({
 
 type MarkdownArticleProps = LineMarkers & {
   document: MarkdownDocument;
-  areImagesShown: boolean;
+  /** The addresses of the images that may load. */
+  shownImages: ReadonlySet<string>;
   ref: RefObject<HTMLElement | null>;
 };
 
 export function MarkdownArticle({
   document,
-  areImagesShown,
+  shownImages,
   commentedLines,
   onSelect,
   ref,
 }: MarkdownArticleProps) {
+  // Google Analytics reports the links that people click, but the links in a
+  // document are none of its business. This runs before its listeners do.
+  useEffect(() => {
+    const hideLinkClick = (event: MouseEvent) => {
+      const link = (event.target as Element).closest?.("a[href]");
+      if (!link || !ref.current?.contains(link)) return;
+      event.stopImmediatePropagation();
+      const href = link.getAttribute("href")!;
+      if (href.startsWith("#")) {
+        // Following it would put a part of the document in the page address.
+        event.preventDefault();
+        window.document
+          .getElementById(decodeUrl(href.slice(1), { plusAsSpace: false }).text)
+          ?.scrollIntoView();
+      }
+    };
+    const types = ["click", "auxclick"] as const;
+    types.forEach((type) =>
+      window.addEventListener(type, hideLinkClick, { capture: true }),
+    );
+    return () =>
+      types.forEach((type) =>
+        window.removeEventListener(type, hideLinkClick, { capture: true }),
+      );
+  }, [ref]);
+
   return (
     <article ref={ref} className="markdown">
       <LineMarkersContext value={{ commentedLines, onSelect }}>
-        <ImagesContext value={areImagesShown}>
+        <ImagesContext value={shownImages}>
           <Content tree={document.tree} />
         </ImagesContext>
       </LineMarkersContext>
