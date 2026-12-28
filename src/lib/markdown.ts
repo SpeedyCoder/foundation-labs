@@ -189,38 +189,81 @@ function createElement(tagName: string, children: ElementContent[]): Element {
   return { type: "element", tagName, properties: {}, children };
 }
 
+/** Which one of several identical pieces of text is meant. */
+type Occurrence = { index: number; count: number };
+
 /** What a comment is about, with enough to find it again after an edit. */
 export type Anchor =
   /** `quote` is the Markdown source of a block. */
-  | { kind: "line"; quote: string; line: number }
+  | { kind: "line"; quote: string; occurrence: Occurrence }
   /** `quote` is a part of the rendered text. */
-  | { kind: "text"; quote: string; offset: number };
+  | {
+      kind: "text";
+      quote: string;
+      occurrence: Occurrence;
+      /** The block the quote starts in, and where in that block. */
+      block?: { source: string; occurrence: Occurrence; offset: number };
+    };
 
 export type Comment = { id: string; body: string; anchor: Anchor };
 
 export type Location = Pick<Block, "startLine" | "endLine" | "start" | "end">;
 
-/** Finds the anchor's quote, or the closest match if it occurs many times. */
+export function anchorToLine(
+  document: MarkdownDocument,
+  line: number,
+): Anchor | undefined {
+  const block = document.blocks.find(({ startLine }) => startLine === line);
+  if (!block) return undefined;
+  return {
+    kind: "line",
+    quote: block.source,
+    occurrence: occurrenceOf(block, blocksWith(document, block.source)),
+  };
+}
+
+/** Takes offsets in `document.text`. */
+export function anchorToText(
+  document: MarkdownDocument,
+  start: number,
+  end: number,
+): Anchor {
+  const quote = document.text.slice(start, end);
+  const block = document.blocks.find(
+    (block) => block.start <= start && block.end > start,
+  );
+  return {
+    kind: "text",
+    quote,
+    occurrence: occurrenceOf(start, offsetsOf(document, quote)),
+    block: block && {
+      source: block.source,
+      occurrence: occurrenceOf(block, blocksWith(document, block.source)),
+      offset: start - block.start,
+    },
+  };
+}
+
+/** Finds what the anchor is about, unless an edit made that unclear. */
 export function locate(
-  { blocks, text }: MarkdownDocument,
+  document: MarkdownDocument,
   anchor: Anchor,
 ): Location | undefined {
+  const { quote, occurrence } = anchor;
   if (anchor.kind === "line") {
-    return closest(
-      blocks.filter(({ source }) => source === anchor.quote),
-      ({ startLine }) => Math.abs(startLine - anchor.line),
-    );
+    return pick(blocksWith(document, quote), occurrence);
   }
 
-  const offsets: number[] = [];
-  let offset = text.indexOf(anchor.quote);
-  while (offset !== -1) {
-    offsets.push(offset);
-    offset = text.indexOf(anchor.quote, offset + 1);
+  const { blocks, text } = document;
+  const block =
+    anchor.block &&
+    pick(blocksWith(document, anchor.block.source), anchor.block.occurrence);
+  let start = block && block.start + anchor.block!.offset;
+  if (start === undefined || !text.startsWith(quote, start)) {
+    start = pick(offsetsOf(document, quote), occurrence);
   }
-  const start = closest(offsets, (value) => Math.abs(value - anchor.offset));
   if (start === undefined) return undefined;
-  const end = start + anchor.quote.length;
+  const end = start + quote.length;
   const covered = blocks.filter(
     (block) => block.start < end && block.end > start,
   );
@@ -240,20 +283,37 @@ export function locate(
   };
 }
 
-function closest<T>(
-  values: T[],
-  distance: (value: T) => number,
-): T | undefined {
-  return values.reduce<T | undefined>(
-    (best, value) =>
-      best === undefined || distance(value) < distance(best) ? value : best,
-    undefined,
-  );
+function blocksWith({ blocks }: MarkdownDocument, source: string): Block[] {
+  return blocks.filter((block) => block.source === source);
+}
+
+function offsetsOf({ text }: MarkdownDocument, quote: string): number[] {
+  const offsets: number[] = [];
+  let offset = text.indexOf(quote);
+  while (offset !== -1) {
+    offsets.push(offset);
+    offset = text.indexOf(quote, offset + 1);
+  }
+  return offsets;
+}
+
+function occurrenceOf<T>(match: T, matches: T[]): Occurrence {
+  return { index: matches.indexOf(match), count: matches.length };
+}
+
+/**
+ * Picks the same occurrence as before. If an edit added or removed one of
+ * several, there is no telling which one is left, and guessing could move a
+ * comment to text it is not about.
+ */
+function pick<T>(matches: T[], { index, count }: Occurrence): T | undefined {
+  if (matches.length === count) return matches[index];
+  return count === 1 ? matches[0] : undefined;
 }
 
 export type LocatedComment = Comment & { location?: Location };
 
-/** In document order, with the comments whose text is gone at the end. */
+/** In document order, with the comments that have no location at the end. */
 export function locateComments(
   document: MarkdownDocument,
   comments: Comment[],
@@ -270,7 +330,7 @@ export function locateComments(
 }
 
 export function describeLocation(location: Location | undefined): string {
-  if (!location) return "No longer in the text";
+  if (!location) return "Not found after an edit";
   const { startLine, endLine } = location;
   return startLine === endLine
     ? `Line ${startLine}`

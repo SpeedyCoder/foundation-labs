@@ -40,9 +40,11 @@ export default function MarkdownViewerPage() {
           </p>
           <h2>Where are my document and comments stored?</h2>
           <p>
-            In your browser&apos;s local storage, so they are still here after a
+            In your browser&apos;s storage, so they are still here after a
             reload. They are never uploaded, and &quot;Clear&quot; deletes them.
-            Images in a document load from wherever it links to.
+            Images on other sites only load if you click &quot;Load
+            images&quot;, because that shows their host that you opened the
+            document.
           </p>
         </>
       }

@@ -6,8 +6,10 @@ import {
   ChatText,
   Eye,
   FolderOpen,
+  Image as ImageIcon,
   PencilSimple,
 } from "@phosphor-icons/react";
+import type { Root, RootContent } from "hast";
 import {
   type DragEvent,
   useCallback,
@@ -24,6 +26,8 @@ import { Textarea } from "@/components/Textarea";
 import { useIsHydrated } from "@/lib/hooks";
 import {
   type Anchor,
+  anchorToLine,
+  anchorToText,
   type Comment,
   describeLocation,
   formatComments,
@@ -38,7 +42,7 @@ import { cn } from "@/lib/utils";
 import { CommentForm } from "./CommentForm";
 import { CommentList } from "./CommentList";
 import { EXAMPLE } from "./example";
-import { MarkdownArticle } from "./MarkdownArticle";
+import { isRemoteImage, MarkdownArticle } from "./MarkdownArticle";
 import { type Draft, EMPTY_DRAFT, loadDraft, saveDraft } from "./storage";
 import { selectedSpan, setHighlight, toRanges } from "./textRange";
 
@@ -60,21 +64,29 @@ const FORM_WIDTH = 352;
 
 type ViewerProps = {
   initialDraft: Draft;
-  onChange?: (draft: Draft) => void;
+  /** Returns whether the draft could be saved. */
+  onChange?: (draft: Draft) => boolean;
 };
 
 function Viewer({ initialDraft, onChange }: ViewerProps) {
   const [draft, setDraft] = useState(initialDraft);
   const [isEditing, setIsEditing] = useState(initialDraft.source === "");
   const [isFullPage, setIsFullPage] = useState(false);
+  const [isSaved, setIsSaved] = useState(true);
+  const [areImagesShown, setAreImagesShown] = useState(false);
   const [selected, setSelected] = useState<Target>();
   const [target, setTarget] = useState<Target>();
   const containerRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const lastFileRef = useRef<File>(undefined);
 
   const { source, fileName, comments } = draft;
-  const document = useMemo(() => renderMarkdown(source), [source]);
+  // Parsing a long document on every key press would make typing slow.
+  const [settledSource, setSettledSource] = useState(source);
+  const parsedSource = isEditing ? settledSource : source;
+  const document = useMemo(() => renderMarkdown(parsedSource), [parsedSource]);
+  const hasImages = useMemo(() => hasRemoteImage(document.tree), [document]);
   const located = useMemo(
     () => locateComments(document, comments),
     [document, comments],
@@ -92,7 +104,16 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
 
   const hasSidebar = !isFullPage || comments.length > 0;
 
-  useEffect(() => onChange?.(draft), [draft, onChange]);
+  useEffect(() => {
+    const timeout = setTimeout(() => setSettledSource(source), 300);
+    return () => clearTimeout(timeout);
+  }, [source]);
+
+  useEffect(() => {
+    if (!onChange) return;
+    const timeout = setTimeout(() => setIsSaved(onChange(draft)));
+    return () => clearTimeout(timeout);
+  }, [draft, onChange]);
 
   const toggleFullPage = useCallback(() => {
     // Keep the line at the top of the screen where it is.
@@ -140,10 +161,9 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
           return;
         }
         const { start, end, range } = span;
-        const quote = document.text.slice(start, end);
         const rect = range.getBoundingClientRect();
         setSelected({
-          anchor: { kind: "text", quote, offset: start },
+          anchor: anchorToText(document, start, end),
           ...positionBelow(rect, container),
         });
       }, 150);
@@ -187,11 +207,10 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
 
   const selectLine = useCallback(
     (line: number) => {
-      const block = document.blocks.find(({ startLine }) => startLine === line);
+      const anchor = anchorToLine(document, line);
       const article = articleRef.current;
       const container = containerRef.current;
-      if (!block || !article || !container) return;
-      const anchor: Anchor = { kind: "line", quote: block.source, line };
+      if (!anchor || !article || !container) return;
       setSelected(undefined);
       setTarget({
         anchor,
@@ -217,16 +236,17 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
     setDraft(newDraft);
     setTarget(undefined);
     setSelected(undefined);
+    setAreImagesShown(false);
     setIsEditing(newDraft.source === "");
   };
 
   const openFile = async (file: File | undefined) => {
     if (!file) return;
-    showDocument({
-      source: await file.text(),
-      fileName: file.name,
-      comments: [],
-    });
+    lastFileRef.current = file;
+    const source = await file.text();
+    // Skip a large file that finishes loading after a newer, smaller one.
+    if (lastFileRef.current !== file) return;
+    showDocument({ source, fileName: file.name, comments: [] });
   };
 
   const showComment = ({ location }: LocatedComment) => {
@@ -302,12 +322,26 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
           {isFullPage ? <ArrowsIn /> : <ArrowsOut />}
           {isFullPage ? "Exit full page" : "Full page"}
         </Button>
+        {hasImages && !areImagesShown && !isEditing && (
+          <Button intent="neutral" onClick={() => setAreImagesShown(true)}>
+            <ImageIcon />
+            Load images
+          </Button>
+        )}
         {fileName && (
           <span className="min-w-0 truncate text-blue-400 dark:text-blue-800">
             {fileName}
           </span>
         )}
       </div>
+
+      {!isSaved && (
+        <p role="alert" className="full-page:mt-0 full-page:mb-3 mt-3">
+          This browser cannot save the document, because it is too large or
+          storage is turned off. Copy your comments before you close or reload
+          this page.
+        </p>
+      )}
 
       <div
         className={cn(
@@ -347,6 +381,7 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
               <MarkdownArticle
                 ref={articleRef}
                 document={document}
+                areImagesShown={areImagesShown}
                 commentedLines={commentedLines}
                 onSelect={selectLine}
               />
@@ -424,6 +459,13 @@ function Viewer({ initialDraft, onChange }: ViewerProps) {
       </div>
     </div>
   );
+}
+
+function hasRemoteImage(node: Root | RootContent): boolean {
+  if (node.type === "element" && node.tagName === "img") {
+    return isRemoteImage(node.properties.src);
+  }
+  return "children" in node && node.children.some(hasRemoteImage);
 }
 
 /** Below the first block or the text that `anchor` is about. */

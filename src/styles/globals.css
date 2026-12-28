@@ -352,6 +352,17 @@
   }
 }
 
+@utility image-placeholder {
+  &::before {
+    content: attr(data-label);
+    border: 1px dashed var(--rule);
+    border-radius: 6px;
+    padding: 0.2em 0.6em;
+    font-size: 0.875em;
+    color: var(--muted);
+  }
+}
+
 /* Without a `top`, it stays level with the first line of its block. */
 @utility line-marker {
   position: absolute;

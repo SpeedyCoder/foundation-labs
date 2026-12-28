@@ -16,7 +16,7 @@ const MODES: { value: EncodeMode; label: string; hint: string }[] = [
   {
     value: "url",
     label: "Full URL",
-    hint: "For a whole URL. Leaves / ? & = and # alone, so the URL still works.",
+    hint: "For a whole URL. Leaves / ? & = # and existing % codes alone, so the URL still works.",
   },
   {
     value: "form",

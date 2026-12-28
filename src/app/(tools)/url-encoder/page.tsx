@@ -27,8 +27,8 @@ export default function UrlEncoderPage() {
             put into a URL, such as a search term or a redirect address. It
             matches encodeURIComponent in JavaScript. Use &quot;Full URL&quot;
             when you have a complete address with spaces or accented letters in
-            it. It matches encodeURI, which keeps the characters that separate
-            the parts of a URL.
+            it. It keeps the characters that separate the parts of a URL, and
+            any % codes that are already there.
           </p>
           <h2>Why is a space sometimes + and sometimes %20?</h2>
           <p>
@@ -39,8 +39,10 @@ export default function UrlEncoderPage() {
           </p>
           <h2>Why did %20 turn into %2520?</h2>
           <p>
-            The text was already encoded, so its % was encoded again as %25. Run
-            it through the <Link href="/url-decoder">URL decoder</Link> first.
+            The text was already encoded, and &quot;Component&quot; and
+            &quot;Form data&quot; encode its % again as %25. If it is a whole
+            URL, choose &quot;Full URL&quot;. If it is a single value, run it
+            through the <Link href="/url-decoder">URL decoder</Link> first.
           </p>
         </>
       }

@@ -7,7 +7,16 @@ export function encodeUrl(text: string, mode: EncodeMode): string {
     case "component":
       return encodeURIComponent(wellFormed);
     case "url":
-      return encodeURI(wellFormed);
+      return (
+        encodeURI(wellFormed)
+          // Keep what is already encoded, rather than encoding its % again.
+          .replace(/%25([\da-f]{2})/gi, "%$1")
+          // Keep the brackets around an IPv6 host, which are part of the syntax.
+          .replace(
+            /^([a-z][a-z\d+.-]*:\/\/(?:[^/?#]*@)?)%5B([\da-f:.]+)%5D/i,
+            "$1[$2]",
+          )
+      );
     case "form":
       return new URLSearchParams([["", wellFormed]]).toString().slice(1);
   }

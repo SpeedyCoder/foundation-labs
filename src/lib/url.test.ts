@@ -11,6 +11,15 @@ void test("encodes for each part of a URL", () => {
   assert.equal(encodeUrl("", "form"), "");
 });
 
+void test("keeps the parts of a full URL that are already valid", () => {
+  assert.equal(
+    encodeUrl("http://[::1]:80/caf%C3%A9 b?q=A%26B&r=100%", "url"),
+    "http://[::1]:80/caf%C3%A9%20b?q=A%26B&r=100%25",
+  );
+  assert.equal(encodeUrl("100%25", "url"), "100%25");
+  assert.equal(encodeUrl("100%25", "component"), "100%2525");
+});
+
 void test("encodes half a surrogate pair as a replacement character", () => {
   assert.equal(encodeUrl("\ud83d", "component"), "%EF%BF%BD");
   assert.equal(encodeUrl("😀", "component"), "%F0%9F%98%80");

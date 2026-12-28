@@ -1,7 +1,7 @@
 "use client";
 
 import { CaretDown, CaretRight } from "@phosphor-icons/react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useMemo, useState } from "react";
 
 import { Button } from "@/components/Button";
 import { CopyButton } from "@/components/CopyButton";
@@ -58,11 +58,12 @@ export function JsonFormatter() {
     () => (root ? toLines(root, collapsed) : []),
     [root, collapsed],
   );
-  const formatted = useMemo(
+  // Only made when copying, because they can be large.
+  const getFormatted = useCallback(
     () => (root ? formatJson(root, INDENTS[indent]) : ""),
     [root, indent],
   );
-  const minified = useMemo(() => (root ? formatJson(root) : ""), [root]);
+  const getMinified = useCallback(() => (root ? formatJson(root) : ""), [root]);
 
   const updateText = (newText: string) => {
     setText(newText);
@@ -107,10 +108,10 @@ export function JsonFormatter() {
         <CopyButton
           intent="primary"
           disabled={!root}
-          text={formatted}
+          text={getFormatted}
           label="Copy"
         />
-        <CopyButton disabled={!root} text={minified} label="Copy minified" />
+        <CopyButton disabled={!root} text={getMinified} label="Copy minified" />
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[2fr_3fr]">
@@ -170,7 +171,6 @@ function ErrorMessage({ error }: { error: JsonError }) {
   );
 }
 
-const LINE_HEIGHT = 24;
 /** Longer documents only render the lines around the visible ones. */
 const MAX_RENDERED_LINES = 1000;
 const LINES_PER_WINDOW = 150;
@@ -184,9 +184,13 @@ type JsonLinesProps = {
 
 function JsonLines({ lines, indent, onToggle }: JsonLinesProps) {
   const [scrollTop, setScrollTop] = useState(0);
+  // The h-6 of a line, in pixels. It depends on the browser's font size.
+  const [lineHeight] = useState(
+    () => 1.5 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+  );
   const isWindowed = lines.length > MAX_RENDERED_LINES;
   // Moves in steps, so that scrolling does not re-render on every line.
-  const firstVisible = Math.floor(scrollTop / LINE_HEIGHT / 25) * 25;
+  const firstVisible = Math.floor(scrollTop / lineHeight / 25) * 25;
   const first = isWindowed
     ? Math.max(0, Math.min(firstVisible, lines.length - 1) - LINES_ABOVE_VIEW)
     : 0;
@@ -205,8 +209,8 @@ function JsonLines({ lines, indent, onToggle }: JsonLinesProps) {
       <div
         className="w-max min-w-full"
         style={{
-          height: lines.length * LINE_HEIGHT,
-          paddingTop: first * LINE_HEIGHT,
+          height: lines.length * lineHeight,
+          paddingTop: first * lineHeight,
         }}
       >
         {rendered.map((line, index) => (

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  anchorToLine,
+  anchorToText,
   type Comment,
   formatComments,
   locate,
@@ -62,33 +64,43 @@ void test("removes unsafe HTML", () => {
   assert.doesNotMatch(JSON.stringify(tree), /script|onerror/i);
 });
 
-void test("finds quotes again after an edit", () => {
-  const document = renderMarkdown("New\n\nsame\n\nother\n\nsame");
-  const line = (quote: string, line: number) =>
-    locate(document, { kind: "line", quote, line })?.startLine;
-  assert.equal(line("same", 1), 3);
-  assert.equal(line("same", 6), 7);
-  assert.equal(line("gone", 3), undefined);
-  assert.equal(
-    locate(document, { kind: "text", quote: "the", offset: 0 })?.startLine,
-    5,
-  );
-  assert.equal(
-    locate(document, { kind: "text", quote: "gone", offset: 0 }),
-    undefined,
-  );
+const text = "same\n\nother words\n\nsame";
+
+void test("finds lines again after an edit", () => {
+  const anchor = anchorToLine(renderMarkdown(text), 5)!;
+  const line = (source: string) =>
+    locate(renderMarkdown(source), anchor)?.startLine;
+  assert.equal(line(text), 5);
+  assert.equal(line("New\n\n" + text), 7);
+  // Rather than moving to the other "same".
+  assert.equal(line("same\n\nother words\n\nsame!"), undefined);
+});
+
+void test("finds selected text again after an edit", () => {
+  const document = renderMarkdown(text);
+  const start = document.text.indexOf("words");
+  const anchor = anchorToText(document, start, start + 5);
+  const line = (source: string) =>
+    locate(renderMarkdown(source), anchor)?.startLine;
+  assert.equal(line(text), 3);
+  assert.equal(line("Some words\n\n" + text), 5);
+  assert.equal(line("same\n\n\nother **words**!"), 4);
+  assert.equal(line("same"), undefined);
+
+  const last = document.text.lastIndexOf("same");
+  const repeated = anchorToText(document, last, last + 4);
+  const edited = renderMarkdown("same\n\nother words\n\nchanged");
+  assert.equal(locate(document, repeated)?.startLine, 5);
+  assert.equal(locate(edited, repeated), undefined);
 });
 
 void test("formats comments in document order, with lost ones last", () => {
   const document = renderMarkdown("# One\n\nTwo\nthree");
+  const start = document.text.indexOf("Two");
   const comments: Comment[] = [
-    { id: "1", body: "C", anchor: { kind: "line", quote: "gone", line: 1 } },
-    {
-      id: "2",
-      body: "B",
-      anchor: { kind: "text", quote: "Two\nth", offset: 4 },
-    },
-    { id: "3", body: "A", anchor: { kind: "line", quote: "# One", line: 1 } },
+    { id: "1", body: "C", anchor: anchorToLine(renderMarkdown("gone"), 1)! },
+    { id: "2", body: "B", anchor: anchorToText(document, start, start + 6) },
+    { id: "3", body: "A", anchor: anchorToLine(document, 1)! },
   ];
   assert.equal(
     formatComments(locateComments(document, comments), "a.md"),
@@ -107,7 +119,7 @@ A
 
 B
 
-## No longer in the text
+## Not found after an edit
 
 > gone
 

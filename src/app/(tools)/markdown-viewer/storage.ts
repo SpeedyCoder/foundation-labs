@@ -1,6 +1,6 @@
 import { type Comment } from "@/lib/markdown";
 
-const STORAGE_KEY = "markdown-viewer";
+const STORAGE_KEY = "markdown-viewer-draft";
 
 export type Draft = {
   source: string;
@@ -10,9 +10,14 @@ export type Draft = {
 
 export const EMPTY_DRAFT: Draft = { source: "", comments: [] };
 
+/**
+ * Loads this tab's draft, or in a new tab the last one saved in any tab. Tabs
+ * have their own, so that they do not overwrite each other's comments.
+ */
 export function loadDraft(): Draft {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
+    const stored =
+      sessionStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(STORAGE_KEY);
     return stored ? (JSON.parse(stored) as Draft) : EMPTY_DRAFT;
   } catch (error) {
     console.error("failed to load the document", error);
@@ -20,15 +25,20 @@ export function loadDraft(): Draft {
   }
 }
 
-export function saveDraft(draft: Draft) {
+/** Returns whether the draft will still be there after a reload. */
+export function saveDraft(draft: Draft): boolean {
   try {
+    const value = JSON.stringify(draft);
+    sessionStorage.setItem(STORAGE_KEY, value);
     if (draft.source === "" && draft.comments.length === 0) {
       localStorage.removeItem(STORAGE_KEY);
     } else {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+      localStorage.setItem(STORAGE_KEY, value);
     }
+    return true;
   } catch (error) {
-    // Storage is full or turned off. The page works without it.
+    // Storage is full or turned off.
     console.error("failed to save the document", error);
+    return false;
   }
 }

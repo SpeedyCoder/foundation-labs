@@ -1,34 +1,49 @@
 "use client";
 
-import { Check, Copy } from "@phosphor-icons/react";
+import { Check, Copy, Warning } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import { Button, type ButtonProps } from "@/components/Button";
+import { cn } from "@/lib/utils";
+
+const ICONS = { idle: <Copy />, copied: <Check />, failed: <Warning /> };
 
 type CopyButtonProps = Omit<ButtonProps, "children" | "onClick" | "asChild"> & {
-  text: string;
+  /** A function if making the text is slow, to only do that when needed. */
+  text: string | (() => string);
   /** Leave out for an icon button, and set `aria-label` instead. */
   label?: string;
 };
 
 export function CopyButton({ text, label, ...props }: CopyButtonProps) {
-  const [copiedText, setCopiedText] = useState<string>();
-  const isCopied = copiedText === text;
+  const [result, setResult] = useState<{
+    text: CopyButtonProps["text"];
+    isCopied: boolean;
+  }>();
+  // A result is about the text at the time.
+  const status =
+    result?.text !== text ? "idle" : result.isCopied ? "copied" : "failed";
 
   const copy = async () => {
+    let isCopied = true;
     try {
-      await navigator.clipboard.writeText(text);
-      setCopiedText(text);
-      setTimeout(() => setCopiedText(undefined), 2000);
+      await navigator.clipboard.writeText(
+        typeof text === "string" ? text : text(),
+      );
     } catch (error) {
       console.error("failed to copy to clipboard", error);
+      isCopied = false;
     }
+    setResult({ text, isCopied });
+    setTimeout(() => setResult(undefined), 2000);
   };
 
   return (
     <Button intent="neutral" onClick={copy} {...props}>
-      {isCopied ? <Check /> : <Copy />}
-      {label && <span aria-live="polite">{isCopied ? "Copied" : label}</span>}
+      {ICONS[status]}
+      <span aria-live="polite" className={cn(!label && "sr-only")}>
+        {{ idle: label, copied: "Copied", failed: "Copy failed" }[status]}
+      </span>
     </Button>
   );
 }
