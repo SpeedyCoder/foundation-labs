@@ -9,9 +9,12 @@ const buttonVariants = cva(
   {
     variants: {
       intent: {
-        primary: "bg-blue-500 text-white hover:bg-blue-600 active:bg-blue-400",
-        neutral: "bg-white text-blue-300 hover:bg-blue-900 active:bg-blue-800",
-        ghost: "text-blue-300 hover:bg-blue-900 active:bg-blue-800",
+        primary:
+          "bg-blue-500 text-white hover:bg-blue-600 active:bg-blue-400 dark:bg-blue-600 dark:hover:bg-blue-500 dark:active:bg-blue-400",
+        neutral:
+          "bg-white text-blue-300 hover:bg-blue-900 active:bg-blue-800 dark:bg-blue-200 dark:text-blue-950 dark:hover:bg-blue-300 dark:active:bg-blue-400",
+        ghost:
+          "text-blue-300 hover:bg-blue-900 active:bg-blue-800 dark:text-blue-950 dark:hover:bg-blue-300 dark:active:bg-blue-400",
       },
       size: {
         default: "h-11 px-4",

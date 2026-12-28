@@ -68,6 +68,7 @@
 
 @layer base {
   html {
+    color-scheme: light dark;
     background-color: var(--color-blue-950);
     color: var(--color-blue-300);
     -webkit-font-smoothing: antialiased;
@@ -76,6 +77,17 @@
   :focus-visible {
     outline: 2px solid var(--color-blue-600);
     outline-offset: 2px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    html {
+      background-color: var(--color-blue-100);
+      color: var(--color-blue-950);
+    }
+
+    :focus-visible {
+      outline-color: var(--color-blue-700);
+    }
   }
 
   /* The count field has its own stepper buttons. */
@@ -118,6 +130,10 @@
 @utility wall {
   height: 184px;
   background: url("./wall.svg") --spacing(4) 0 repeat-x;
+
+  @media (prefers-color-scheme: dark) {
+    background-image: url("./wall-dark.svg");
+  }
 
   /* Studs repeat every 40px. These offsets line them up with the left edge of
      `page-width`, so that bricks placed on the wall fit onto its studs. */
